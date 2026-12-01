@@ -16,7 +16,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -63,6 +65,15 @@ internal fun mediaPermissions(): Array<String> = when {
 
 internal fun formatDate(ms: Long): String =
     if (ms <= 0) "—" else java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(ms))
+
+internal fun formatVideoDuration(durationMs: Long): String {
+    if (durationMs <= 0L) return ""
+    val totalSec = durationMs / 1000L
+    val h = totalSec / 3600
+    val m = (totalSec % 3600) / 60
+    val s = totalSec % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+}
 
 internal fun plural(n: Int, word: String): String = if (n == 1) "1 $word" else "$n ${word}s"
 
@@ -129,17 +140,37 @@ internal fun TypeFilterRow(
     typeFilter: Set<MediaKind>,
     enabled: Boolean,
     onToggle: (MediaKind) -> Unit,
+    showAllChip: Boolean = false,
+    onSelectAll: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
-    val counts = files.groupingBy { it.kind }.eachCount()
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    val counts = remember(files) { files.groupingBy { it.kind }.eachCount() }
+    val allSelected = typeFilter.size == MediaKind.entries.size
+    Row(
+        modifier = modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (showAllChip && onSelectAll != null) {
+            FilterChip(
+                selected = allSelected,
+                onClick = onSelectAll,
+                enabled = enabled,
+                label = { Text(if (files.isEmpty()) "All" else "All ${files.size}") },
+                leadingIcon = if (allSelected) {
+                    { Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }
+                } else null,
+            )
+        }
         MediaKind.entries.forEach { kind ->
             val on = kind in typeFilter
+            val count = counts[kind] ?: 0
             FilterChip(
                 selected = on,
                 onClick = { onToggle(kind) },
                 // The VM ignores switching off the last type (it would select nothing); keep it looking on.
                 enabled = enabled,
-                label = { Text("${kind.label} ${counts[kind] ?: 0}") },
+                label = { Text(if (files.isEmpty()) kind.label else "${kind.label} $count") },
                 leadingIcon = {
                     Icon(
                         if (on) Icons.Default.Check
@@ -370,7 +401,7 @@ internal fun FileThumb(
 }
 
 @Composable
-private fun ThumbPlaceholder(file: DjiFile) {
+internal fun ThumbPlaceholder(file: DjiFile) {
     when {
         isRawOrUnsupported(file.displayName) -> {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {

@@ -10,34 +10,63 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import coil.ImageLoader
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.gpic.android.GpicApp
 import com.gpic.android.data.auth.AppConfig
 import com.gpic.android.data.cleanup.AgeRule
 import com.gpic.android.data.cleanup.AgeUnit
+import com.gpic.android.data.dji.DjiFile
+import com.gpic.android.data.dji.MediaGroup
+import com.gpic.android.data.dji.MediaKind
+import com.gpic.android.data.progress.FileProgress
+import com.gpic.android.data.progress.UploadStatus
+import com.gpic.android.data.thumb.DEFAULT_THUMB_SIZE_PX
+import com.gpic.android.data.thumb.ThumbRequest
+import com.gpic.android.data.thumb.isRawOrUnsupported
 import com.gpic.android.data.upload.UriSource
 import com.gpic.android.ui.components.StatusCard
 import com.gpic.android.ui.components.StatusCardState
 import com.gpic.android.util.formatSize
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -49,12 +78,29 @@ fun LibraryScreen(
     onNavigateActivity: () -> Unit,
     onNavigateAlbums: () -> Unit = {},
     onNavigateEditor: () -> Unit = {},
+    onOpenCamera: () -> Unit = {},
+    onOpenViewer: (Int) -> Unit = {},
     albumSuggestions: Int = 0,
     contentWindowInsets: WindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal),
 ) {
     val state by vm.state.collectAsState()
+    val groups by vm.groups.collectAsState()
+    val selection by vm.selection.collectAsState()
+    val selecting = selection.isNotEmpty()
+    val visibleCount = remember(groups) { groups.sumOf { it.items.size } }
+
     val context = LocalContext.current
+    val imageLoader = remember(context) { (context.applicationContext as? GpicApp)?.imageLoader }
     val busy = state.uploadRunning
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+
+    LaunchedEffect(state.libraryMessage) {
+        state.libraryMessage?.let {
+            snackbar.showSnackbar(it)
+            vm.libraryMessageShown()
+        }
+    }
 
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         if (uri != null) vm.addDjiFolder(uri)
@@ -100,216 +146,278 @@ fun LibraryScreen(
         if (mediaAccess || promptBlocked()) launch() else { pendingPick = what; requestMedia() }
     }
 
+    var showSourcesSheet by rememberSaveable { mutableStateOf(false) }
     var confirmCleanup by remember { mutableStateOf(false) }
+    var confirmCleanupSelection by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var albumDialogKeys by remember { mutableStateOf<List<String>?>(null) }
     val startUpload = rememberStartUpload { vm.startUpload() }
+    val startSelectedUpload = rememberStartUpload { vm.uploadSelected() }
+    val startSelectedRetry = rememberStartUpload { vm.retrySelected() }
 
     // Back from the root tab would finish the Activity and clear the ViewModel mid-upload; background instead.
     BackHandler(enabled = busy) { (context as? Activity)?.moveTaskToBack(true) }
+    // Selection exits before back navigation / backgrounding.
+    BackHandler(enabled = selecting) { vm.clearSelection() }
 
     LaunchedEffect(Unit) { vm.refreshAuth(); vm.refreshUsb() }
 
-    val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
-    val scrolledDown by remember { derivedStateOf { listState.firstVisibleItemIndex > 2 } }
-    val toTop: () -> Unit = { scope.launch { listState.animateScrollToItem(0) } }
-    var listFilter by rememberSaveable { mutableStateOf(ListFilter.ALL) }
+    // Persist scroll index + offset across tab switches, rotation, and process death without saving selection.
+    var savedScrollIndex by rememberSaveable { mutableIntStateOf(0) }
+    var savedScrollOffset by rememberSaveable { mutableIntStateOf(0) }
+    val gridState = rememberLazyGridState(
+        initialFirstVisibleItemIndex = savedScrollIndex,
+        initialFirstVisibleItemScrollOffset = savedScrollOffset,
+    )
+    LaunchedEffect(gridState, groups.isNotEmpty()) {
+        if (groups.isNotEmpty()) {
+            snapshotFlow { gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset }
+                .collect { (idx, off) ->
+                    savedScrollIndex = idx
+                    savedScrollOffset = off
+                }
+        }
+    }
+    val scrolledDown by remember { derivedStateOf { gridState.firstVisibleItemIndex > 2 } }
+    val toTop: () -> Unit = { scope.launch { gridState.animateScrollToItem(0) } }
 
     Scaffold(
         contentWindowInsets = contentWindowInsets,
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Column(if (busy) Modifier.clickable(onClick = onNavigateActivity) else Modifier) {
-                        Text("Library")
-                        if (busy) {
-                            val done = state.completed + state.failed + state.skipped + state.rejected
-                            Text(
-                                "${if (state.cancelling) "Cancelling" else "Uploading"} $done of ${state.totalFiles}" +
-                                    (if (state.failed > 0) " • ${state.failed} failed" else ""),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
+            if (selecting) {
+                TopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = vm::clearSelection) {
+                            Icon(Icons.Default.Close, contentDescription = "Close selection")
                         }
-                    }
-                },
-                actions = {
-                    AccountChip(
-                        hasAuth = state.hasAuth,
-                        email = state.authEmail,
-                        problem = state.authProblem,
-                        onClick = onNavigateAuth,
-                    )
-                    IconButton(onClick = onNavigateAlbums) {
-                        BadgedBox(badge = { if (albumSuggestions > 0) Badge { Text("$albumSuggestions") } }) {
-                            Icon(Icons.Default.PhotoAlbum, "Album suggestions")
+                    },
+                    title = { Text("${selection.size} selected") },
+                    actions = {
+                        val allSelected = visibleCount > 0 && selection.size == visibleCount
+                        TextButton(onClick = { if (allSelected) vm.clearSelection() else vm.selectAllVisible() }) {
+                            Text(if (allSelected) "Select none" else "Select all")
                         }
+                    },
+                )
+            } else {
+                TopAppBar(
+                    title = {
+                        Column(if (busy) Modifier.clickable(onClick = onNavigateActivity) else Modifier) {
+                            Text("Library")
+                            if (busy) {
+                                val done = state.completed + state.failed + state.skipped + state.rejected
+                                Text(
+                                    "${if (state.cancelling) "Cancelling" else "Uploading"} $done of ${state.totalFiles}" +
+                                        (if (state.failed > 0) " • ${state.failed} failed" else ""),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    },
+                    actions = {
+                        AccountChip(
+                            hasAuth = state.hasAuth,
+                            email = state.authEmail,
+                            problem = state.authProblem,
+                            onClick = onNavigateAuth,
+                        )
+                        IconButton(onClick = { showSourcesSheet = true }) {
+                            Icon(Icons.Default.FolderOpen, contentDescription = "Sources")
+                        }
+                        IconButton(onClick = onNavigateAlbums) {
+                            BadgedBox(badge = { if (albumSuggestions > 0) Badge { Text("$albumSuggestions") } }) {
+                                Icon(Icons.Default.PhotoAlbum, contentDescription = "Album suggestions")
+                            }
+                        }
+                        IconButton(onClick = onNavigateEditor) {
+                            Icon(Icons.Default.MovieCreation, contentDescription = "Video editor")
+                        }
+                    },
+                )
+            }
+        },
+        bottomBar = {
+            if (selecting) {
+                val retryableSelected = remember(selection, state.progressMap) {
+                    selection.count { k ->
+                        state.progressMap[k]?.status in setOf(UploadStatus.ERROR, UploadStatus.CANCELLED)
                     }
-                    IconButton(onClick = onNavigateEditor) { Icon(Icons.Default.MovieCreation, "Video editor") }
-                },
-            )
+                }
+                val canUpload = !busy && state.hasAuth && state.authProblem == null
+                SelectionBottomBar(
+                    canUpload = canUpload,
+                    canRetry = canUpload && retryableSelected > 0,
+                    canDelete = !busy,
+                    canAddToAlbum = !busy && state.hasAuth && state.authProblem == null,
+                    onUpload = {
+                        if (state.source == Source.CLEANUP) confirmCleanupSelection = true else startSelectedUpload()
+                    },
+                    onRetry = startSelectedRetry,
+                    onDelete = { confirmDelete = true },
+                    onAddToAlbum = {
+                        val keysSnapshot = selection.toSet()
+                        scope.launch {
+                            val mediaKeys = vm.indexedMediaKeysFor(keysSnapshot)
+                            if (mediaKeys.isEmpty()) {
+                                snackbar.showSnackbar("Upload selected files first to add them to an album")
+                            } else {
+                                albumDialogKeys = mediaKeys
+                            }
+                        }
+                    },
+                )
+            }
         },
         floatingActionButton = {
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                ScrollToTopFab(visible = scrolledDown, onClick = toTop)
-                val ready = state.files.isNotEmpty() && !busy && state.hasAuth && state.authProblem == null &&
-                    state.cleanup.progress.let { it == null || state.source != Source.CLEANUP }
-                val ran = state.libraryRan && state.progressMap.isNotEmpty()
-                val retryable = if (ran) state.files.count { ListFilter.FAILED.matches(state.progressMap[it.key]?.status) } else 0
-                if (ready && ran && retryable > 0) {
-                    ExtendedFloatingActionButton(
-                        onClick = { vm.retryFailed() },
-                        icon = { Icon(Icons.Default.Refresh, null) },
-                        text = { Text("Retry ${plural(retryable, "file")}") },
-                    )
-                }
-                if (ready && !ran) {
-                    val cleanup = state.source == Source.CLEANUP
-                    ExtendedFloatingActionButton(
-                        onClick = { if (cleanup) confirmCleanup = true else startUpload() },
-                        icon = { Icon(if (cleanup) Icons.Default.CleaningServices else Icons.Default.CloudUpload, null) },
-                        text = { Text("${if (cleanup) "Back up & delete" else "Upload"} ${state.files.size} · ${formatSize(state.filesBytes)}") },
-                    )
+            if (!selecting) {
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ScrollToTopFab(visible = scrolledDown, onClick = toTop)
+                    val ready = state.files.isNotEmpty() && !busy && state.hasAuth && state.authProblem == null &&
+                        state.cleanup.progress.let { it == null || state.source != Source.CLEANUP }
+                    val ran = state.libraryRan && state.progressMap.isNotEmpty()
+                    val retryable = if (ran) state.files.count { ListFilter.FAILED.matches(state.progressMap[it.key]?.status) } else 0
+                    if (ready && ran && retryable > 0) {
+                        ExtendedFloatingActionButton(
+                            onClick = { vm.retryFailed() },
+                            icon = { Icon(Icons.Default.Refresh, null) },
+                            text = { Text("Retry ${plural(retryable, "file")}") },
+                        )
+                    }
+                    if (ready && !ran) {
+                        val cleanup = state.source == Source.CLEANUP
+                        ExtendedFloatingActionButton(
+                            onClick = { if (cleanup) confirmCleanup = true else startUpload() },
+                            icon = { Icon(if (cleanup) Icons.Default.CleaningServices else Icons.Default.CloudUpload, null) },
+                            text = { Text("${if (cleanup) "Back up & delete" else "Upload"} ${state.files.size} · ${formatSize(state.filesBytes)}") },
+                        )
+                    }
                 }
             }
         },
     ) { padding ->
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.padding(padding).fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            item(key = "source-switch") {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    Source.entries.forEachIndexed { i, src ->
-                        SegmentedButton(
-                            selected = state.source == src,
-                            onClick = { vm.selectSource(src) },
-                            enabled = !busy,
-                            shape = SegmentedButtonDefaults.itemShape(i, Source.entries.size),
-                            icon = {},
-                        ) { Text(src.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        Column(modifier = Modifier.padding(padding).fillMaxSize()) {
+            CompactSourceBar(
+                state = state,
+                onClick = { showSourcesSheet = true },
+            )
+            TypeFilterRow(
+                files = state.djiFiles,
+                typeFilter = state.typeFilter,
+                enabled = true,
+                onToggle = vm::toggleType,
+                showAllChip = true,
+                onSelectAll = vm::selectAllTypes,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+            )
+            InlineStatusStrip(
+                state = state,
+                onNavigateActivity = onNavigateActivity,
+            )
+
+            val refreshing = state.isScanning || state.cleanup.progress != null
+            PullToRefreshBox(
+                isRefreshing = refreshing,
+                onRefresh = { if (!busy) vm.rescanActive() },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            ) {
+                when {
+                    groups.isNotEmpty() -> {
+                        LibraryMediaGrid(
+                            groups = groups,
+                            selection = selection,
+                            selecting = selecting,
+                            gridState = gridState,
+                            imageLoader = imageLoader,
+                            progressFor = vm::progressFor,
+                            onTap = onOpenViewer,
+                            onLongPress = vm::startSelection,
+                            onToggleSelect = vm::toggleSelection,
+                        )
                     }
-                }
-            }
-
-            if (state.source == Source.CLEANUP) {
-                item(key = "cleanup") {
-                    CleanupSection(
-                        state = state,
-                        mediaAccess = mediaAccess,
-                        enabled = !busy,
-                        onPickFolder = { pick("cleanup") { cleanupFolderPicker.launch(null) } },
-                        onRemoveFolder = vm::removeCleanupFolder,
-                        onRule = vm::setCleanupRule,
-                        onRecursive = vm::setCleanupRecursive,
-                        onRescan = { vm.scanCleanup() },
-                        onAllowMedia = {
-                            if (promptBlocked()) runCatching {
-                                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
-                                Toast.makeText(context, "Permissions → Photos and videos → Allow", Toast.LENGTH_LONG).show()
-                            } else requestMedia()
-                        },
-                    )
-                }
-            } else {
-                item(key = "source") {
-                    SourceSection(
-                        state = state,
-                        enabled = !busy,
-                        onPickFolder = { pick("folder") { folderPicker.launch(null) } },
-                        onRescan = vm::rescan,
-                        onRemoveFolder = vm::removeDjiFolder,
-                        onPickFiles = { pick("files") { filesPicker.launch(arrayOf("image/*", "video/*")) } },
-                        onClear = { vm.clearSelection() },
-                    )
-                }
-            }
-
-            if (state.djiFiles.isNotEmpty()) {
-                item(key = "type-filter") {
-                    TypeFilterRow(
-                        files = state.djiFiles,
-                        typeFilter = state.typeFilter,
-                        enabled = !busy,
-                        onToggle = vm::toggleType,
-                    )
-                }
-            }
-
-            if (state.files.isNotEmpty()) {
-                item(key = "settings-summary") {
-                    SettingsSummary(
-                        config = state.config,
-                        deletes = state.config.deleteAfterUpload || state.source == Source.CLEANUP,
-                        enabled = !busy,
-                        onEdit = onNavigateSettings,
-                    )
-                }
-            }
-
-            if (state.djiFiles.isEmpty() && !state.isScanning && state.source == Source.DEVICE) {
-                item(key = "tips") {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("How it works", style = MaterialTheme.typography.titleSmall)
-                            Text("1. Pick a phone folder or plug in a USB-C camera and pick its DCIM folder (or pick individual files).", style = MaterialTheme.typography.bodySmall)
-                            Text("2. GPic finds JPG / DNG / MP4 / MOV etc. and hashes each file to skip ones already in your library.", style = MaterialTheme.typography.bodySmall)
-                            Text("3. Track live upload progress, errors, and device stats in the Activity tab.", style = MaterialTheme.typography.bodySmall)
+                    refreshing -> {
+                        Box(
+                            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator()
                         }
                     }
-                }
-            }
-
-            if (state.files.isNotEmpty()) {
-                val ran = state.libraryRan && state.progressMap.isNotEmpty()
-                val counts = ListFilter.entries.associateWith { f -> state.files.count { f.matches(state.progressMap[it.key]?.status) } }
-                val filter = if (ran) listFilter else ListFilter.ALL
-                item(key = "files-header") {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        val of = if (state.files.size != state.djiFiles.size) " of ${state.djiFiles.size}" else ""
-                        Text("Files (${state.files.size}$of)", style = MaterialTheme.typography.titleSmall)
-                        if (ran) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ListFilter.entries.forEach { f ->
-                                FilterChip(
-                                    selected = filter == f,
-                                    onClick = { listFilter = f },
-                                    label = { Text("${f.label} ${counts[f]}") },
-                                )
-                            }
-                        }
+                    state.djiFiles.isNotEmpty() -> {
+                        FilteredEmptyState(
+                            typeFilter = state.typeFilter,
+                            onShowAll = vm::selectAllTypes,
+                        )
                     }
-                }
-                val toShow = if (!ran) state.files.take(30) else state.files.filter { filter.matches(state.progressMap[it.key]?.status) }
-                items(toShow, key = { it.key }) { f ->
-                    FileRow(file = f, prog = state.progressMap[f.key])
-                }
-                if (state.files.size > 30 && !ran) {
-                    item(key = "files-more") {
-                        Text("…and ${state.files.size - 30} more. Upload will show each file's live status in Activity.", style = MaterialTheme.typography.bodySmall)
+                    else -> {
+                        LibraryEmptyState(
+                            isCleanup = state.source == Source.CLEANUP,
+                            onPickFolder = {
+                                if (state.source == Source.CLEANUP) showSourcesSheet = true
+                                else pick("folder") { folderPicker.launch(null) }
+                            },
+                            onOpenCamera = onOpenCamera,
+                            onOpenSources = { showSourcesSheet = true },
+                        )
                     }
                 }
             }
-
-            item(key = "fab-spacer") { Spacer(Modifier.height(80.dp)) }
         }
     }
 
-    if (confirmCleanup) {
+    if (showSourcesSheet) {
+        ModalBottomSheet(onDismissRequest = { showSourcesSheet = false }) {
+            SourcesSheetContent(
+                state = state,
+                mediaAccess = mediaAccess,
+                enabled = !busy,
+                onSelectSource = vm::selectSource,
+                onPickFolder = { pick("folder") { folderPicker.launch(null) } },
+                onRescan = vm::rescan,
+                onRemoveFolder = vm::removeDjiFolder,
+                onPickFiles = { pick("files") { filesPicker.launch(arrayOf("image/*", "video/*")) } },
+                onClearSources = vm::clearSources,
+                onPickCleanupFolder = { pick("cleanup") { cleanupFolderPicker.launch(null) } },
+                onRemoveCleanupFolder = vm::removeCleanupFolder,
+                onCleanupRule = vm::setCleanupRule,
+                onCleanupRecursive = vm::setCleanupRecursive,
+                onCleanupRescan = { vm.scanCleanup() },
+                onAllowMedia = {
+                    if (promptBlocked()) runCatching {
+                        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+                        Toast.makeText(context, "Permissions → Photos and videos → Allow", Toast.LENGTH_LONG).show()
+                    } else requestMedia()
+                },
+                onEditSettings = {
+                    showSourcesSheet = false
+                    onNavigateSettings()
+                },
+                onClose = { showSourcesSheet = false },
+            )
+        }
+    }
+
+    if (confirmCleanup || confirmCleanupSelection) {
+        val selectedOnly = confirmCleanupSelection
+        val targets = remember(selectedOnly, selection, state.files) {
+            if (selectedOnly) state.files.filter { it.key in selection } else state.files
+        }
+        val targetBytes = remember(targets) { targets.sumOf { it.sizeBytes } }
         AlertDialog(
-            onDismissRequest = { confirmCleanup = false },
+            onDismissRequest = { confirmCleanup = false; confirmCleanupSelection = false },
             icon = { Icon(Icons.Default.DeleteSweep, null) },
             title = { Text("Back up, then delete from phone?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "GPic uploads ${plural(state.files.size, "file")} (${formatSize(state.filesBytes)}) taken before " +
+                        "GPic uploads ${plural(targets.size, "file")} (${formatSize(targetBytes)}) taken before " +
                             "${formatDate(state.cleanup.cutoffMs)} to ${state.authEmail ?: "Google Photos"}, then deletes each one " +
                             "from this phone once Google Photos has it. Anything that fails to upload is kept. " +
                             "Copies in Google Photos are never touched."
                     )
-                    if (state.cleanup.folders.size > 1) {
-                        val byFolder = state.files.groupBy { it.group }
+                    if (!selectedOnly && state.cleanup.folders.size > 1) {
+                        val byFolder = targets.groupBy { it.group }
                         state.cleanup.folders.forEach { f ->
                             val files = byFolder[f.label].orEmpty()
                             Text("• ${f.label}: ${plural(files.size, "file")}, ${formatSize(files.sumOf { it.sizeBytes })}", style = MaterialTheme.typography.bodyMedium)
@@ -318,9 +426,694 @@ fun LibraryScreen(
                 }
             },
             confirmButton = {
-                Button(onClick = { confirmCleanup = false; startUpload() }) { Text("Back up & delete") }
+                Button(onClick = {
+                    val wasSel = confirmCleanupSelection
+                    confirmCleanup = false
+                    confirmCleanupSelection = false
+                    if (wasSel) startSelectedUpload() else startUpload()
+                }) { Text("Back up & delete") }
             },
-            dismissButton = { TextButton(onClick = { confirmCleanup = false }) { Text("Cancel") } },
+            dismissButton = {
+                TextButton(onClick = { confirmCleanup = false; confirmCleanupSelection = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    if (confirmDelete) {
+        val selCount = selection.size
+        val selBytes = remember(selection, state.files) {
+            state.files.filter { it.key in selection }.sumOf { it.sizeBytes }
+        }
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            icon = { Icon(Icons.Default.DeleteForever, null) },
+            title = { Text("Delete ${plural(selCount, "file")}?") },
+            text = {
+                Text("This permanently deletes ${plural(selCount, "selected file")} (${formatSize(selBytes)}) from this device. Copies already in Google Photos stay there.")
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
+                    onClick = {
+                        confirmDelete = false
+                        vm.deleteSelectedOrKeys(selection)
+                    },
+                ) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        )
+    }
+
+    albumDialogKeys?.let { mediaKeys ->
+        var title by rememberSaveable { mutableStateOf("GPic Selection") }
+        AlertDialog(
+            onDismissRequest = { albumDialogKeys = null },
+            icon = { Icon(Icons.Default.PhotoAlbum, null) },
+            title = { Text("Create album") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Adding ${plural(mediaKeys.size, "backed-up item")} to a new Google Photos album.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text("Album name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = title.isNotBlank(),
+                    onClick = {
+                        val selKeys = selection.toSet()
+                        val albumTitle = title
+                        albumDialogKeys = null
+                        vm.addKeysToAlbum(selKeys, albumTitle)
+                    },
+                ) { Text("Create") }
+            },
+            dismissButton = { TextButton(onClick = { albumDialogKeys = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun LibraryMediaGrid(
+    groups: List<MediaGroup>,
+    selection: Set<String>,
+    selecting: Boolean,
+    gridState: LazyGridState,
+    imageLoader: ImageLoader?,
+    progressFor: (String) -> Flow<FileProgress?>,
+    onTap: (Int) -> Unit,
+    onLongPress: (String) -> Unit,
+    onToggleSelect: (String) -> Unit,
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 108.dp),
+        state = gridState,
+        modifier = Modifier.fillMaxSize(),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        contentPadding = PaddingValues(bottom = 96.dp),
+    ) {
+        var offset = 0
+        groups.forEach { group ->
+            val groupStart = offset
+            offset += group.items.size
+            item(
+                key = "hdr:${group.id}",
+                span = { GridItemSpan(maxLineSpan) },
+                contentType = { "header" },
+            ) {
+                DateSectionHeader(label = group.label, count = group.items.size)
+            }
+            itemsIndexed(
+                items = group.items,
+                key = { _, file -> file.key },
+                contentType = { _, _ -> "media" },
+            ) { indexInGroup, file ->
+                MediaGridCell(
+                    file = file,
+                    flatIndex = groupStart + indexInGroup,
+                    selecting = selecting,
+                    selected = file.key in selection,
+                    imageLoader = imageLoader,
+                    progressFor = progressFor,
+                    onTap = onTap,
+                    onLongPress = onLongPress,
+                    onToggleSelect = onToggleSelect,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DateSectionHeader(label: String, count: Int) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = "$count",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MediaGridCell(
+    file: DjiFile,
+    flatIndex: Int,
+    selecting: Boolean,
+    selected: Boolean,
+    imageLoader: ImageLoader?,
+    progressFor: (String) -> Flow<FileProgress?>,
+    onTap: (Int) -> Unit,
+    onLongPress: (String) -> Unit,
+    onToggleSelect: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val prog by remember(file.key) { progressFor(file.key) }.collectAsState(initial = null)
+    val thumbUri = file.thumbUri ?: file.file?.let { Uri.fromFile(it).toString() }
+    val rawOrUnsupported = isRawOrUnsupported(file.displayName)
+    val canLoad = imageLoader != null && !rawOrUnsupported && (thumbUri != null || file.cameraThumbPath != null)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1f)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .combinedClickable(
+                onClick = { if (selecting) onToggleSelect(file.key) else onTap(flatIndex) },
+                onLongClick = { onLongPress(file.key) },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!canLoad) {
+            ThumbPlaceholder(file)
+        } else {
+            var loaded by remember(file.key) { mutableStateOf(false) }
+            val reqData = remember(
+                file.key,
+                file.displayName,
+                file.lastModified,
+                thumbUri,
+                file.cameraThumbPath,
+                file.cameraStorage,
+            ) {
+                ThumbRequest(
+                    key = file.key,
+                    displayName = file.displayName,
+                    sizePx = DEFAULT_THUMB_SIZE_PX,
+                    modifiedMs = file.lastModified,
+                    thumbUri = thumbUri,
+                    cameraThumbPath = file.cameraThumbPath,
+                    cameraStorage = file.cameraStorage,
+                )
+            }
+            val request = remember(context, reqData) {
+                ImageRequest.Builder(context)
+                    .data(reqData)
+                    .size(DEFAULT_THUMB_SIZE_PX)
+                    .build()
+            }
+            AsyncImage(
+                model = request,
+                contentDescription = file.displayName,
+                imageLoader = imageLoader,
+                contentScale = ContentScale.Crop,
+                onSuccess = { loaded = true },
+                onError = { loaded = false },
+                onLoading = { loaded = false },
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (!loaded) {
+                ThumbPlaceholder(file)
+            }
+        }
+
+        if (selecting) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = if (selected) 0.35f else 0.14f))
+                    .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary) else Modifier),
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp)
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.45f))
+                    .border(1.5.dp, Color.White, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) {
+                    Icon(
+                        Icons.Default.Check,
+                        contentDescription = "Selected",
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
+        }
+
+        prog?.let { p ->
+            CellUploadBadge(
+                prog = p,
+                modifier = Modifier.align(Alignment.TopEnd).padding(5.dp),
+            )
+        }
+
+        if (file.isVideo) {
+            val dur = remember(file.durationMs) { formatVideoDuration(file.durationMs) }
+            Surface(
+                color = Color.Black.copy(alpha = 0.65f),
+                contentColor = Color.White,
+                shape = RoundedCornerShape(4.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(5.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(12.dp))
+                    if (dur.isNotEmpty()) {
+                        Text(dur, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CellUploadBadge(prog: FileProgress, modifier: Modifier = Modifier) {
+    when (prog.status) {
+        UploadStatus.UPLOADING, UploadStatus.RESUMING, UploadStatus.DOWNLOADING -> {
+            Surface(
+                color = Color.Black.copy(alpha = 0.72f),
+                contentColor = Color.White,
+                shape = RoundedCornerShape(10.dp),
+                modifier = modifier,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    CircularProgressIndicator(
+                        progress = { (prog.percentage / 100f).coerceIn(0f, 1f) },
+                        modifier = Modifier.size(11.dp),
+                        strokeWidth = 1.8.dp,
+                        color = Color.White,
+                        trackColor = Color.White.copy(alpha = 0.28f),
+                    )
+                    Text("${prog.percentage.toInt()}%", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+        UploadStatus.PENDING, UploadStatus.QUEUED -> {
+            Surface(
+                color = Color.Black.copy(alpha = 0.65f),
+                contentColor = Color.White,
+                shape = CircleShape,
+                modifier = modifier.size(20.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.HourglassTop, contentDescription = "Queued", modifier = Modifier.size(12.dp))
+                }
+            }
+        }
+        UploadStatus.PREPARING, UploadStatus.HASHING, UploadStatus.CHECKING, UploadStatus.COMMITTING -> {
+            Surface(
+                color = Color.Black.copy(alpha = 0.65f),
+                contentColor = Color.White,
+                shape = CircleShape,
+                modifier = modifier.size(20.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 1.8.dp, color = Color.White)
+                }
+            }
+        }
+        UploadStatus.COMPLETED -> {
+            Surface(
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shape = CircleShape,
+                modifier = modifier.size(20.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.CloudDone, contentDescription = "Uploaded", modifier = Modifier.size(12.dp))
+                }
+            }
+        }
+        UploadStatus.SKIPPED -> {
+            Surface(
+                color = MaterialTheme.colorScheme.secondary,
+                contentColor = MaterialTheme.colorScheme.onSecondary,
+                shape = CircleShape,
+                modifier = modifier.size(20.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Verified, contentDescription = "Already backed up", modifier = Modifier.size(12.dp))
+                }
+            }
+        }
+        UploadStatus.ERROR, UploadStatus.CANCELLED -> {
+            Surface(
+                color = MaterialTheme.colorScheme.error,
+                contentColor = MaterialTheme.colorScheme.onError,
+                shape = CircleShape,
+                modifier = modifier.size(20.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Error, contentDescription = "Failed", modifier = Modifier.size(12.dp))
+                }
+            }
+        }
+        UploadStatus.REJECTED -> {
+            Surface(
+                color = Color.Black.copy(alpha = 0.72f),
+                contentColor = Color.White,
+                shape = CircleShape,
+                modifier = modifier.size(20.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Block, contentDescription = "Rejected", modifier = Modifier.size(12.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactSourceBar(state: HomeUiState, onClick: () -> Unit) {
+    val label = remember(state.source, state.djiSource, state.djiFolders, state.djiFiles.size, state.cleanup.folders) {
+        when (state.source) {
+            Source.CLEANUP -> when (state.cleanup.folders.size) {
+                0 -> "Free up space · No folder"
+                1 -> "Free up space · ${state.cleanup.folders[0].label}"
+                else -> "Free up space · ${state.cleanup.folders.size} folders"
+            }
+            Source.DEVICE -> when {
+                state.djiSource == "files" -> "Picked · ${plural(state.djiFiles.size, "file")}"
+                state.djiFolders.isEmpty() -> "No source selected"
+                state.djiFolders.any { it.uri.authority == UriSource.MTP_AUTHORITY } ->
+                    if (state.djiFolders.size == 1) "USB · ${state.djiFolders[0].label}" else "USB · ${state.djiFolders.size} folders"
+                else ->
+                    if (state.djiFolders.size == 1) "Phone · ${state.djiFolders[0].label}" else "Phone · ${state.djiFolders.size} folders"
+            }
+        }
+    }
+    val icon = when {
+        state.source == Source.CLEANUP -> Icons.Default.CleaningServices
+        state.djiFolders.any { it.uri.authority == UriSource.MTP_AUTHORITY } -> Icons.Default.Usb
+        else -> Icons.Default.Folder
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (state.files.isNotEmpty()) {
+            Text(
+                text = "${state.files.size} · ${formatSize(state.filesBytes)}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(Icons.Default.ExpandMore, contentDescription = "Open Sources", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun InlineStatusStrip(state: HomeUiState, onNavigateActivity: () -> Unit) {
+    val scanning = state.isScanning || state.cleanup.progress != null
+    val hasRun = state.uploadRunning || (state.libraryRan && state.progressMap.isNotEmpty())
+    if (scanning) {
+        Column(Modifier.fillMaxWidth()) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(
+                text = state.cleanup.progress ?: "Scanning…",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+            )
+        }
+    } else if (hasRun) {
+        val done = state.completed + state.failed + state.skipped + state.rejected
+        val sentBytes = state.progressMap.values.sumOf { it.settledBytes }
+        val totalBytes = state.progressMap.values.sumOf { it.totalBytes }.takeIf { it > 0 } ?: state.totalBytes
+        val fraction = if (totalBytes > 0) (sentBytes.toFloat() / totalBytes).coerceIn(0f, 1f) else 0f
+        Column(Modifier.fillMaxWidth().clickable(onClick = onNavigateActivity)) {
+            LinearProgressIndicator(
+                progress = { if (state.uploadRunning) fraction else 1f },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            val summary = if (state.uploadRunning) {
+                "${if (state.cancelling) "Cancelling" else "Uploading"} $done/${state.totalFiles} · ${formatSize(sentBytes)} / ${formatSize(totalBytes)}"
+            } else {
+                listOfNotNull(
+                    state.completed.takeIf { it > 0 }?.let { "$it uploaded" },
+                    state.skipped.takeIf { it > 0 }?.let { "$it skipped" },
+                    state.failed.takeIf { it > 0 }?.let { "$it failed" },
+                    state.rejected.takeIf { it > 0 }?.let { "$it rejected" },
+                ).joinToString(" · ").ifEmpty { "Finished" }
+            }
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (state.failed > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+            )
+        }
+    }
+    val err = state.scanError ?: state.cleanup.error
+    if (err != null) {
+        Text(
+            text = err,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.error,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun SelectionBottomBar(
+    canUpload: Boolean,
+    canRetry: Boolean,
+    canDelete: Boolean,
+    canAddToAlbum: Boolean,
+    onUpload: () -> Unit,
+    onRetry: () -> Unit,
+    onDelete: () -> Unit,
+    onAddToAlbum: () -> Unit,
+) {
+    Surface(tonalElevation = 3.dp, shadowElevation = 6.dp) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SelectionActionButton(Icons.Default.CloudUpload, "Upload", enabled = canUpload, onClick = onUpload)
+            SelectionActionButton(Icons.Default.Refresh, "Retry", enabled = canRetry, onClick = onRetry)
+            SelectionActionButton(Icons.Default.Delete, "Delete", enabled = canDelete, onClick = onDelete)
+            SelectionActionButton(Icons.Default.PhotoAlbum, "Add to album", enabled = canAddToAlbum, onClick = onAddToAlbum)
+        }
+    }
+}
+
+@Composable
+private fun SelectionActionButton(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Icon(icon, contentDescription = label, modifier = Modifier.size(20.dp))
+            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun LibraryEmptyState(
+    isCleanup: Boolean,
+    onPickFolder: () -> Unit,
+    onOpenCamera: () -> Unit,
+    onOpenSources: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            Icons.Default.PhotoLibrary,
+            contentDescription = null,
+            modifier = Modifier.size(56.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
+        Text("No media yet", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = if (isCleanup) "Choose folders and an age cutoff in Sources to find older files to back up and delete."
+            else "Pick a phone or USB-C folder, or connect a DJI camera over WiFi.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(onClick = onPickFolder) {
+                Icon(Icons.Default.FolderOpen, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (isCleanup) "Open Sources" else "Pick folder")
+            }
+            OutlinedButton(onClick = onOpenCamera) {
+                Icon(Icons.Default.Videocam, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Connect camera")
+            }
+        }
+        if (!isCleanup) {
+            Spacer(Modifier.height(4.dp))
+            TextButton(onClick = onOpenSources) { Text("More source options") }
+        }
+    }
+}
+
+@Composable
+private fun FilteredEmptyState(
+    typeFilter: Set<MediaKind>,
+    onShowAll: () -> Unit,
+) {
+    val kinds = typeFilter.joinToString(" / ") { it.label.lowercase() }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            Icons.Default.FilterListOff,
+            contentDescription = null,
+            modifier = Modifier.size(48.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
+        Text("No matching $kinds", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Files in this source are hidden by the active type filter.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(16.dp))
+        OutlinedButton(onClick = onShowAll) { Text("Show all types") }
+    }
+}
+
+@Composable
+private fun SourcesSheetContent(
+    state: HomeUiState,
+    mediaAccess: Boolean,
+    enabled: Boolean,
+    onSelectSource: (Source) -> Unit,
+    onPickFolder: () -> Unit,
+    onRescan: () -> Unit,
+    onRemoveFolder: (Uri) -> Unit,
+    onPickFiles: () -> Unit,
+    onClearSources: () -> Unit,
+    onPickCleanupFolder: () -> Unit,
+    onRemoveCleanupFolder: (Uri) -> Unit,
+    onCleanupRule: (AgeRule) -> Unit,
+    onCleanupRecursive: (Boolean) -> Unit,
+    onCleanupRescan: () -> Unit,
+    onAllowMedia: () -> Unit,
+    onEditSettings: () -> Unit,
+    onClose: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Sources", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            IconButton(onClick = onClose) { Icon(Icons.Default.Close, contentDescription = "Close") }
+        }
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            Source.entries.forEachIndexed { i, src ->
+                SegmentedButton(
+                    selected = state.source == src,
+                    onClick = { onSelectSource(src) },
+                    enabled = enabled,
+                    shape = SegmentedButtonDefaults.itemShape(i, Source.entries.size),
+                    icon = {},
+                ) { Text(src.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+        }
+        if (state.source == Source.CLEANUP) {
+            CleanupSection(
+                state = state,
+                mediaAccess = mediaAccess,
+                enabled = enabled,
+                onPickFolder = onPickCleanupFolder,
+                onRemoveFolder = onRemoveCleanupFolder,
+                onRule = onCleanupRule,
+                onRecursive = onCleanupRecursive,
+                onRescan = onCleanupRescan,
+                onAllowMedia = onAllowMedia,
+            )
+        } else {
+            SourceSection(
+                state = state,
+                enabled = enabled,
+                onPickFolder = onPickFolder,
+                onRescan = onRescan,
+                onRemoveFolder = onRemoveFolder,
+                onPickFiles = onPickFiles,
+                onClear = onClearSources,
+            )
+        }
+        SettingsSummary(
+            config = state.config,
+            deletes = state.config.deleteAfterUpload || state.source == Source.CLEANUP,
+            enabled = enabled,
+            onEdit = onEditSettings,
         )
     }
 }
@@ -502,7 +1295,7 @@ private fun SourceSection(
         }
         state.djiFiles.isNotEmpty() -> {
             val kinds = state.typeFilter.joinToString(" / ") { it.label.lowercase() }
-            "None of them are $kinds. Turn on more types below."
+            "None of them are $kinds. Turn on more types in Library."
         }
         state.usbConnected -> "${state.usbStatus}\nNow pick the DCIM folder or individual files"
         else -> "Plug the camera in over USB-C, or pick files already on this phone"
@@ -535,7 +1328,7 @@ private fun SourceSection(
             }
         }
         if (state.djiFiles.isNotEmpty()) {
-            TextButton(onClick = onClear, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text("Clear selection") }
+            TextButton(onClick = onClear, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text("Clear source") }
         }
         state.scanNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         if (state.scanError != null) {

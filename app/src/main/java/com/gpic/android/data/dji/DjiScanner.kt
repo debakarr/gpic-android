@@ -3,7 +3,9 @@ package com.gpic.android.data.dji
 import android.content.Context
 import android.hardware.usb.UsbManager
 import android.net.Uri
+import android.os.Build
 import android.provider.DocumentsContract
+import android.provider.MediaStore
 import com.gpic.android.data.cleanup.parseExifDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -24,6 +26,7 @@ import java.io.File
 class DjiScanner(private val context: Context) {
     companion object {
         const val DJI_VENDOR_ID = 0x2ca3
+        private const val EXTERNAL_STORAGE_DOCS = "com.android.externalstorage.documents"
     }
 
     fun checkUsbConnected(): Boolean {
@@ -51,27 +54,47 @@ class DjiScanner(private val context: Context) {
      * Returns smallest-first sorted list.
      */
     suspend fun filesFromUris(uris: List<Uri>): List<DjiFile> = withContext(Dispatchers.IO) {
-        val projection = arrayOf(
+        val baseProjection = arrayOf(
             android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE,
             DocumentsContract.Document.COLUMN_LAST_MODIFIED,
         )
+        val mediaProjection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            baseProjection + arrayOf(MediaStore.MediaColumns.DATE_TAKEN, MediaStore.MediaColumns.DURATION)
+        } else baseProjection
         val out = mutableListOf<DjiFile>()
         for (uri in uris) {
             var name: String? = null
             var size = 0L
             var modified = 0L
+            var taken = 0L
+            var duration = 0L
             fun read(c: android.database.Cursor) {
                 if (!c.moveToFirst()) return
                 c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 && !c.isNull(it) }?.let { name = c.getString(it) }
                 c.getColumnIndex(android.provider.OpenableColumns.SIZE).takeIf { it >= 0 && !c.isNull(it) }?.let { size = c.getLong(it) }
                 c.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED).takeIf { it >= 0 && !c.isNull(it) }?.let { modified = c.getLong(it) }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    c.getColumnIndex(MediaStore.MediaColumns.DATE_TAKEN).takeIf { it >= 0 && !c.isNull(it) }?.let { taken = c.getLong(it) }
+                    c.getColumnIndex(MediaStore.MediaColumns.DURATION).takeIf { it >= 0 && !c.isNull(it) }?.let { duration = c.getLong(it) }
+                }
             }
+            val projection = if (uri.authority == MediaStore.AUTHORITY) mediaProjection else baseProjection
             // Some providers reject a column they don't have; ask for everything then.
             val ok = runCatching { context.contentResolver.query(uri, projection, null, null, null)?.use(::read) != null }.getOrDefault(false)
             if (!ok) runCatching { context.contentResolver.query(uri, null, null, null, null)?.use(::read) }
             val finalName = name ?: uri.lastPathSegment?.substringAfterLast('/') ?: "file"
             if (finalName.substringAfterLast('.', "").lowercase() !in DjiFile.supported) continue
-            out.add(DjiFile(displayName = finalName, sizeBytes = size.coerceAtLeast(0), lastModified = modified, uri = uri, thumbUri = uri.toString()))
+            out.add(
+                DjiFile(
+                    displayName = finalName,
+                    sizeBytes = size.coerceAtLeast(0),
+                    lastModified = modified,
+                    uri = uri,
+                    takenMs = taken.coerceAtLeast(0L),
+                    durationMs = duration.coerceAtLeast(0L),
+                    thumbUri = uri.toString(),
+                )
+            )
         }
         out.sortedBy { it.sizeBytes }
     }
@@ -91,7 +114,9 @@ class DjiScanner(private val context: Context) {
         )
         val dirs = ArrayDeque(listOf(DocumentsContract.getTreeDocumentId(treeUri)))
         while (dirs.isNotEmpty()) {
-            val children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, dirs.removeLast())
+            val dirId = dirs.removeLast()
+            val mediaMeta = queryMediaStoreFolder(treeUri, dirId)
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, dirId)
             context.contentResolver.query(children, projection, null, null, null)?.use { c ->
                 while (c.moveToNext()) {
                     val id = c.getString(0) ?: continue
@@ -104,17 +129,53 @@ class DjiScanner(private val context: Context) {
                     }
                     if (name.substringAfterLast('.', "").lowercase() !in DjiFile.supported) continue
                     val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
+                    val meta = mediaMeta[name]
                     out += DjiFile(
                         displayName = name,
                         sizeBytes = if (c.isNull(3)) 0 else c.getLong(3),
                         lastModified = if (c.isNull(4)) 0 else c.getLong(4),
                         uri = docUri,
+                        takenMs = meta?.first ?: 0L,
+                        durationMs = meta?.second ?: 0L,
                         thumbUri = docUri.toString(),
                     )
                 }
             }
         }
         out
+    }
+
+    /** Single batched MediaStore query per external-storage folder for DATE_TAKEN and DURATION (no per-file I/O). */
+    private fun queryMediaStoreFolder(treeUri: Uri, dirId: String): Map<String, Pair<Long, Long>> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return emptyMap()
+        if (treeUri.authority != EXTERNAL_STORAGE_DOCS || ':' !in dirId) return emptyMap()
+        val volumeId = dirId.substringBefore(':')
+        val rel = dirId.substringAfter(':')
+        val volume = if (volumeId == "primary") MediaStore.VOLUME_EXTERNAL_PRIMARY else volumeId.lowercase()
+        val relativePath = if (rel.isEmpty()) "" else "$rel/"
+        return runCatching {
+            val map = HashMap<String, Pair<Long, Long>>()
+            val projection = arrayOf(
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.DATE_TAKEN,
+                MediaStore.MediaColumns.DURATION,
+            )
+            context.contentResolver.query(
+                MediaStore.Files.getContentUri(volume),
+                projection,
+                "${MediaStore.MediaColumns.RELATIVE_PATH}=?",
+                arrayOf(relativePath),
+                null,
+            )?.use { cur ->
+                while (cur.moveToNext()) {
+                    val name = cur.getString(0) ?: continue
+                    val taken = if (cur.isNull(1)) 0L else cur.getLong(1).coerceAtLeast(0L)
+                    val duration = if (cur.isNull(2)) 0L else cur.getLong(2).coerceAtLeast(0L)
+                    if (taken > 0L || duration > 0L) map[name] = taken to duration
+                }
+            }
+            map
+        }.getOrDefault(emptyMap())
     }
 
     /**

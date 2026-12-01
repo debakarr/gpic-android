@@ -126,6 +126,8 @@ class MainActivity : ComponentActivity() {
                                     onNavigateActivity = { navigateToTab(nav, AppRoutes.ACTIVITY) },
                                     onNavigateAlbums = { nav.navigate(AppRoutes.ALBUMS) { launchSingleTop = true } },
                                     onNavigateEditor = { nav.navigate(AppRoutes.EDITOR) { launchSingleTop = true } },
+                                    onOpenCamera = { navigateToTab(nav, AppRoutes.CAMERA) },
+                                    onOpenViewer = { _ -> },
                                     albumSuggestions = albumState.suggestions.size,
                                     contentWindowInsets = shellTabInsets,
                                 )

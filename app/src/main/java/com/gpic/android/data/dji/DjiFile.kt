@@ -15,7 +15,9 @@ data class DjiFile(
     val cameraPath: String? = null, // over WiFi: DCIM/... served by the camera's /v2?storage=&path=
     val cameraStorage: Int = 0,
     /** Capture time when known (EXIF or modified time, whichever is earlier); 0 = not computed. */
-    val takenMs: Long = 0,
+    val takenMs: Long = 0L,
+    /** Video duration in milliseconds when known cheaply (e.g. MediaStore or camera manifest); 0 = unknown. */
+    val durationMs: Long = 0L,
     /** The picked folder it was found in (several folders can be scanned together); null for single picks. */
     val group: String? = null,
     val thumbUri: String? = null,

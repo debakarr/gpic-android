@@ -27,6 +27,8 @@ import com.gpic.android.data.cleanup.takenMs
 import com.gpic.android.data.auth.CredentialStore
 import com.gpic.android.data.dji.DjiFile
 import com.gpic.android.data.dji.DjiScanner
+import com.gpic.android.data.dji.MediaGroup
+import com.gpic.android.data.dji.MediaGrouper
 import com.gpic.android.data.dji.MediaKind
 import com.gpic.android.data.progress.FileProgress
 import com.gpic.android.data.progress.ProgressTracker
@@ -41,9 +43,13 @@ import com.gpic.android.util.formatSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -96,6 +102,8 @@ data class HomeUiState(
     val cameraRan: Boolean = false,
     /** One-line status for the batch (camera download, waiting for internet, space freed, …). */
     val notice: String? = null,
+    /** One-shot snackbar message for Library actions (delete, add to album). */
+    val libraryMessage: String? = null,
     /** Photos re-uploaded because the library only had a copy without location. */
     val relocated: Int = 0,
     /** Originals deleted from the phone/camera after upload. */
@@ -147,6 +155,15 @@ class HomeViewModel(
     private val _state = MutableStateFlow(HomeUiState())
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
 
+    private val _groups = MutableStateFlow<List<MediaGroup>>(emptyList())
+    val groups: StateFlow<List<MediaGroup>> = _groups.asStateFlow()
+
+    private val _selection = MutableStateFlow<Set<String>>(emptySet())
+    val selection: StateFlow<Set<String>> = _selection.asStateFlow()
+
+    fun progressFor(key: String): Flow<FileProgress?> =
+        _state.map { it.progressMap[key] }.distinctUntilChanged()
+
     private var uploadManager: UploadManager? = null
     private val prefs = context.getSharedPreferences("gpic_prefs", Context.MODE_PRIVATE)
     /** Free-up-space folder contents (unfiltered) and photo EXIF dates read so far (-1 = none). */
@@ -176,6 +193,21 @@ class HomeViewModel(
         }
         viewModelScope.launch {
             credentialStore.configFlow.collect { c -> _state.update { it.copy(config = c) } }
+        }
+        viewModelScope.launch {
+            _state
+                .map { it.djiFiles to it.typeFilter }
+                .distinctUntilChanged { a, b -> a.first === b.first && a.second == b.second }
+                .collectLatest { (all, filter) ->
+                    val filtered = if (filter.size == MediaKind.entries.size) all else all.filter { it.kind in filter }
+                    val visibleKeys = filtered.mapTo(HashSet()) { it.key }
+                    _selection.update { sel ->
+                        if (sel.isEmpty()) sel else sel.filterTo(HashSet()) { it in visibleKeys }
+                    }
+                    _groups.value = withContext(Dispatchers.Default) {
+                        MediaGrouper.groupByDay(filtered)
+                    }
+                }
         }
         refreshUsb()
         _state.update { it.copy(cleanup = loadCleanupPrefs(), typeFilter = loadTypeFilter()) }
@@ -275,7 +307,7 @@ class HomeViewModel(
         saveFolders(DJI_FOLDERS, "last_dji_uri", folders)
         _state.update { it.copy(djiFolders = folders) }
         releaseUnused(listOf(uri))
-        if (folders.isEmpty()) clearSelection() else scanDjiFolders()
+        if (folders.isEmpty()) clearSources() else scanDjiFolders()
     }
 
     fun setDjiFileUris(picked: List<Uri>, persist: Boolean = true) {
@@ -308,12 +340,155 @@ class HomeViewModel(
         }
     }
 
-    fun clearSelection() {
+    fun clearSources() {
         prefs.edit().remove("last_dji_files").apply()
         saveFolders(DJI_FOLDERS, "last_dji_uri", emptyList())
         val old = _state.value.djiFolders.map { it.uri }
+        clearSelection()
         _state.value = _state.value.copy(djiFolders = emptyList(), djiSource = "none", djiFiles = emptyList(), libraryRan = false, scanNote = null)
         releaseUnused(old)
+    }
+
+    fun startSelection(key: String) {
+        if (key.isEmpty()) return
+        _selection.update { it + key }
+    }
+
+    fun toggleSelection(key: String) {
+        _selection.update { if (key in it) it - key else it + key }
+    }
+
+    fun selectAllVisible() {
+        _selection.value = _state.value.files.mapTo(HashSet()) { it.key }
+    }
+
+    fun clearSelection() {
+        _selection.value = emptySet()
+    }
+
+    fun libraryMessageShown() {
+        _state.update { it.copy(libraryMessage = null) }
+    }
+
+    fun uploadSelected() {
+        val sel = _selection.value
+        if (sel.isEmpty()) return
+        val chosen = _state.value.files.filter { it.key in sel }
+        if (chosen.isEmpty()) return
+        clearSelection()
+        startUpload(only = chosen)
+    }
+
+    fun retrySelected() {
+        val sel = _selection.value
+        if (sel.isEmpty()) return
+        val pMap = _state.value.progressMap
+        val chosen = _state.value.files.filter {
+            it.key in sel && pMap[it.key]?.status in setOf(UploadStatus.ERROR, UploadStatus.CANCELLED)
+        }
+        if (chosen.isEmpty()) return
+        clearSelection()
+        startUpload(only = chosen)
+    }
+
+    fun deleteSelectedOrKeys(keys: Set<String> = _selection.value) {
+        if (_state.value.uploadRunning || keys.isEmpty()) return
+        val targets = _state.value.djiFiles.filter { it.key in keys }
+        if (targets.isEmpty()) return
+        viewModelScope.launch {
+            val deleted = mutableListOf<DjiFile>()
+            val errors = mutableListOf<String>()
+            withContext(Dispatchers.IO) {
+                for (f in targets) {
+                    val err = if (f.file == null && f.uri == null) {
+                        "Can't delete camera-only file ${f.displayName}"
+                    } else {
+                        runCatching { f.defaultSource(context).delete() }
+                            .getOrElse { it.message ?: "Couldn't delete ${f.displayName}" }
+                    }
+                    if (err == null) deleted += f else errors += err
+                }
+            }
+            if (deleted.isNotEmpty()) {
+                val deletedKeys = deleted.mapTo(HashSet()) { it.key }
+                (context.applicationContext as? com.gpic.android.GpicApp)?.imageLoader?.let { loader ->
+                    deleted.forEach { f ->
+                        com.gpic.android.data.thumb.evict(
+                            loader, f.key, f.lastModified, f.thumbUri, f.cameraThumbPath, f.cameraStorage,
+                        )
+                    }
+                }
+                cleanupAll = cleanupAll.filter { it.key !in deletedKeys }
+                _selection.update { it - deletedKeys }
+                _state.update { st ->
+                    val remaining = st.djiFiles.filter { it.key !in deletedKeys }
+                    if (st.djiSource == "files") {
+                        val remUris = remaining.mapNotNull { it.uri?.toString() }.toSet()
+                        if (remUris.isEmpty()) prefs.edit().remove("last_dji_files").apply()
+                        else prefs.edit().putStringSet("last_dji_files", remUris).apply()
+                    }
+                    st.copy(
+                        djiFiles = remaining,
+                        djiSource = if (st.djiSource == "files" && remaining.isEmpty()) "none" else st.djiSource,
+                        cleanup = if (st.source == Source.CLEANUP) st.cleanup.copy(inFolder = cleanupAll.size) else st.cleanup,
+                    )
+                }
+            }
+            val msg = when {
+                errors.isEmpty() -> "Deleted ${plural(deleted.size, "file")}"
+                deleted.isEmpty() -> errors.first()
+                else -> "Deleted ${deleted.size} of ${targets.size}: ${errors.first()}"
+            }
+            _state.update { it.copy(libraryMessage = msg) }
+        }
+    }
+
+    suspend fun indexedMediaKeysFor(keys: Set<String>): List<String> = withContext(Dispatchers.IO) {
+        val cred = credentialStore.getActiveCredential() ?: return@withContext emptyList()
+        val targets = _state.value.djiFiles.filter { it.key in keys }
+        if (targets.isEmpty()) return@withContext emptyList()
+        val index = com.gpic.android.data.albums.MediaIndex.forAccount(context, cred.accountId)
+        val byUri = index.all().mapNotNull { m -> m.localUri?.let { it to m.mediaKey } }.toMap()
+        val checked = com.gpic.android.data.cache.CheckedCache(context, cred.accountId)
+        targets.mapNotNull { f ->
+            val uriStr = f.thumbUri ?: f.uri?.toString()
+            byUri[uriStr]
+                ?: checked.find(f.key, f.sizeBytes, f.lastModified)
+                    ?.takeIf { it != com.gpic.android.data.cache.CheckedCache.REJECTED }
+        }.distinct()
+    }
+
+    fun addKeysToAlbum(keys: Set<String>, albumTitle: String) {
+        val title = albumTitle.trim()
+        if (title.isEmpty() || keys.isEmpty()) return
+        val cred = credentialStore.getActiveCredential()
+        if (cred == null) {
+            _state.update { it.copy(libraryMessage = "Link Google Photos first") }
+            return
+        }
+        viewModelScope.launch {
+            val mediaKeys = indexedMediaKeysFor(keys)
+            if (mediaKeys.isEmpty()) {
+                _state.update { it.copy(libraryMessage = "Upload selected files first to add them to an album") }
+                return@launch
+            }
+            val api = com.gpic.android.data.api.GooglePhotosApi(cred.authString, cred.language, accountId = cred.accountId)
+            val index = com.gpic.android.data.albums.MediaIndex.forAccount(context, cred.accountId)
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val batches = mediaKeys.chunked(250)
+                    val albumKey = api.createAlbum(title, batches.first())
+                    batches.drop(1).forEach { api.addMediaToAlbum(albumKey, it) }
+                    index.markAlbum(mediaKeys, title)
+                }
+            }
+            result.onSuccess {
+                clearSelection()
+                _state.update { it.copy(libraryMessage = "Created “$title” with ${plural(mediaKeys.size, "item")}") }
+            }.onFailure { e ->
+                _state.update { it.copy(libraryMessage = "Couldn't create album: ${e.message ?: e.javaClass.simpleName}") }
+            }
+        }
     }
 
     /** Scans every Phone / USB folder; [note] is what the last folder change did. */
@@ -354,9 +529,24 @@ class HomeViewModel(
         if (_state.value.djiSource == "folder") scanDjiFolders()
     }
 
+    fun rescanActive() {
+        if (_state.value.uploadRunning) return
+        when (_state.value.source) {
+            Source.CLEANUP -> scanCleanup()
+            Source.DEVICE -> when (_state.value.djiSource) {
+                "folder" -> scanDjiFolders()
+                "files" -> {
+                    val uris = _state.value.djiFiles.mapNotNull { it.uri }
+                    if (uris.isNotEmpty()) setDjiFileUris(uris, persist = false)
+                }
+            }
+        }
+    }
+
     fun selectSource(source: Source) {
         if (_state.value.uploadRunning || source == _state.value.source) return
         cleanupJob?.cancel()
+        clearSelection()
         _state.update {
             it.copy(source = source, djiFiles = emptyList(), libraryRan = false, djiSource = "none",
                 isScanning = false, scanError = null, cleanup = it.cleanup.copy(progress = null, error = null))
@@ -374,11 +564,17 @@ class HomeViewModel(
 
     /** Turn one file type on or off; the last one left stays on (an empty filter would upload nothing). */
     fun toggleType(kind: MediaKind) {
-        if (_state.value.uploadRunning) return
         val now = _state.value.typeFilter.let { if (kind in it) it - kind else it + kind }
         if (now.isEmpty()) return
         prefs.edit().putStringSet("type_filter", now.mapTo(HashSet()) { it.name }).apply()
-        _state.update { it.copy(typeFilter = now, libraryRan = false, cameraRan = false) }
+        _state.update { it.copy(typeFilter = now) }
+    }
+
+    fun selectAllTypes() {
+        val all = MediaKind.entries.toSet()
+        if (_state.value.typeFilter == all) return
+        prefs.edit().putStringSet("type_filter", all.mapTo(HashSet()) { it.name }).apply()
+        _state.update { it.copy(typeFilter = all) }
     }
 
     // ---- free up space ---------------------------------------------------------------------------
@@ -836,6 +1032,8 @@ class HomeViewModel(
             lastModified = ms,
             cameraPath = f.path,
             cameraStorage = f.storage,
+            takenMs = ms,
+            durationMs = f.durationSec * 1000L,
             cameraThumbPath = f.thumbPath.takeIf { it.isNotBlank() },
         )
     }
