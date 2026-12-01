@@ -14,6 +14,10 @@ object AppRoutes {
     const val AUTH = "auth"
     const val ALBUMS = "albums"
     const val EDITOR = "editor"
+    const val VIEWER_START_INDEX = "startIndex"
+    const val VIEWER = "viewer/{$VIEWER_START_INDEX}"
+
+    fun viewer(startIndex: Int): String = "viewer/$startIndex"
 
     const val DEEP_LINK_LIBRARY = "gpic://library"
     const val DEEP_LINK_CAMERA = "gpic://camera"

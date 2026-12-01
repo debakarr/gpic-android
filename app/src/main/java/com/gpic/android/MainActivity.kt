@@ -40,11 +40,13 @@ import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import com.gpic.android.camera.CameraState
 import com.gpic.android.data.progress.UploadRunPhase
@@ -64,6 +66,7 @@ import com.gpic.android.ui.screens.home.HomeViewModel
 import com.gpic.android.ui.screens.home.LibraryScreen
 import com.gpic.android.ui.screens.home.Source
 import com.gpic.android.ui.screens.settings.SettingsScreen
+import com.gpic.android.ui.screens.viewer.ViewerScreen
 import com.gpic.android.ui.theme.GpicTheme
 import com.gpic.android.upload.UploadService
 
@@ -158,7 +161,7 @@ class MainActivity : ComponentActivity() {
                                     onNavigateAlbums = { nav.navigate(AppRoutes.ALBUMS) { launchSingleTop = true } },
                                     onNavigateEditor = { nav.navigate(AppRoutes.EDITOR) { launchSingleTop = true } },
                                     onOpenCamera = { navigateToTab(nav, AppRoutes.CAMERA) },
-                                    onOpenViewer = { _ -> },
+                                    onOpenViewer = { index -> nav.navigate(AppRoutes.viewer(index)) { launchSingleTop = true } },
                                     albumSuggestions = albumState.suggestions.size,
                                     contentWindowInsets = shellTabInsets,
                                 )
@@ -198,6 +201,17 @@ class MainActivity : ComponentActivity() {
                         }
                         composable(route = AppRoutes.ALBUMS) {
                             AlbumsScreen(vm = albumsVm, onBack = { nav.popBackStack() })
+                        }
+                        composable(
+                            route = AppRoutes.VIEWER,
+                            arguments = listOf(navArgument(AppRoutes.VIEWER_START_INDEX) { type = NavType.IntType }),
+                        ) { backStack ->
+                            val startIndex = backStack.arguments?.getInt(AppRoutes.VIEWER_START_INDEX) ?: 0
+                            ViewerScreen(
+                                vm = homeVm,
+                                startIndex = startIndex,
+                                onBack = { nav.popBackStack() },
+                            )
                         }
                         composable(route = AppRoutes.EDITOR) {
                             EditorScreen(
