@@ -18,6 +18,8 @@ data class DjiFile(
     val takenMs: Long = 0,
     /** The picked folder it was found in (several folders can be scanned together); null for single picks. */
     val group: String? = null,
+    val thumbUri: String? = null,
+    val cameraThumbPath: String? = null,
     val extension: String = displayName.substringAfterLast('.', "").lowercase(),
     val isVideo: Boolean = extension in videoExtensions,
     val isPhoto: Boolean = extension in photoExtensions,

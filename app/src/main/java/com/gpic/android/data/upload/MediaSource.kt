@@ -102,6 +102,8 @@ class LocalFileSource(
 
     override fun captureInfo() = readCapture(f.isPhoto, lastModifiedMs) { open(0) }
 
+    override val thumbUri: String get() = Uri.fromFile(file).toString()
+
     override fun delete(): String? =
         if (!deleteFile || file.delete()) null else "Couldn't delete ${file.name}"
 }

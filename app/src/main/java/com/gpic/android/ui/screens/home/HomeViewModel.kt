@@ -510,6 +510,11 @@ class HomeViewModel(
     private fun finishCleanup(result: Map<String, FileProgress>) {
         val gone = result.values.filter { it.deleted }
         val goneKeys = gone.mapTo(HashSet()) { it.filePath }
+        (context.applicationContext as? com.gpic.android.GpicApp)?.imageLoader?.let { loader ->
+            _state.value.djiFiles.filter { it.key in goneKeys }.forEach { f ->
+                com.gpic.android.data.thumb.evict(loader, f.key, f.lastModified, f.thumbUri, f.cameraThumbPath, f.cameraStorage)
+            }
+        }
         cleanupAll = cleanupAll.filter { it.key !in goneKeys }
         // totalFiles stays the batch size: the progress header reads "done / total" for the finished run.
         _state.update { st -> st.copy(djiFiles = st.djiFiles.filter { it.key !in goneKeys }) }
@@ -719,7 +724,7 @@ class HomeViewModel(
             _state.update { st ->
                 st.copy(
                     // Still on the camera, just without a local copy: uploading again downloads them.
-                    djiFiles = st.djiFiles.map { f -> if (f.file != null) f.copy(file = null) else f },
+                    djiFiles = st.djiFiles.map { f -> if (f.file != null) f.copy(file = null, thumbUri = null) else f },
                     stagedCount = 0,
                     stagedBytes = 0,
                     notice = if (freed > 0) "Freed ${formatSize(freed)}. The files are still on the camera." else "No downloaded camera copies to clear.",
@@ -756,7 +761,7 @@ class HomeViewModel(
                 }
                 fp.status = UploadStatus.QUEUED
                 fp.message = "Downloaded"
-                staged += f.copy(file = local)
+                staged += f.copy(file = local, thumbUri = Uri.fromFile(local).toString())
             } catch (e: Exception) {
                 fp.status = if (batchCancelled) UploadStatus.CANCELLED else UploadStatus.ERROR
                 fp.message = "Download failed: ${e.message}"
@@ -787,13 +792,26 @@ class HomeViewModel(
 
     private fun notice(msg: String?) = _state.update { it.copy(notice = msg) }
 
+    /** Fetches a camera thumbnail (`MISC/THM/...`) while connected; null on disconnect or unsupported API. */
+    suspend fun fetchCameraThumb(file: DjiFile): ByteArray? {
+        val path = file.cameraThumbPath ?: return null
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        return cameraLink?.fetchThumbBytes(file.cameraStorage, path)
+    }
+
     /** Camera manifest record → list item. DJI names carry a local-time capture stamp. */
     private fun toDjiFile(f: CameraFile): DjiFile {
         val ms = runCatching {
             java.text.SimpleDateFormat("yyyyMMddHHmmss", java.util.Locale.US).parse(f.timestamp)?.time
-        }.getOrNull() ?: 0L
-        return DjiFile(displayName = f.name, sizeBytes = f.sizeBytes, lastModified = ms,
-            cameraPath = f.path, cameraStorage = f.storage)
+        }.getOrNull() ?: f.mtimeEpoch.takeIf { it > 0 }?.times(1000L) ?: 0L
+        return DjiFile(
+            displayName = f.name,
+            sizeBytes = f.sizeBytes,
+            lastModified = ms,
+            cameraPath = f.path,
+            cameraStorage = f.storage,
+            cameraThumbPath = f.thumbPath.takeIf { it.isNotBlank() },
+        )
     }
 
     /** Requests cancellation; [HomeUiState.uploadRunning] clears once the workers have stopped. */

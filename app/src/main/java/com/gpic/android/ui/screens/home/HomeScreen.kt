@@ -17,21 +17,34 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.KeyboardType
+import coil.compose.SubcomposeAsyncImage
+import coil.request.ImageRequest
+import com.gpic.android.GpicApp
 import com.gpic.android.data.cleanup.AgeRule
 import com.gpic.android.data.cleanup.AgeUnit
+import com.gpic.android.data.dji.DjiFile
 import com.gpic.android.data.dji.MediaKind
+import com.gpic.android.data.thumb.ThumbRequest
+import com.gpic.android.data.thumb.isRawOrUnsupported
+import com.gpic.android.data.thumb.isVideoName
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -378,8 +391,15 @@ fun HomeScreen(
                     }
                 }
                 val toShow = if (!ran) state.files.take(30) else state.files.filter { filter.matches(state.progressMap[it.key]?.status) }
+                val cameraConnected = state.camera is CameraState.Ready
                 items(toShow, key = { it.key }) { f ->
-                    FileRow(f.displayName, f.sizeBytes, state.progressMap[f.key], takenMs = f.takenMs)
+                    FileRow(
+                        file = f,
+                        prog = state.progressMap[f.key],
+                        onFetchCameraThumb = if (f.cameraThumbPath != null && cameraConnected) {
+                            { vm.fetchCameraThumb(f) }
+                        } else null,
+                    )
                 }
                 if (state.files.size > 30 && state.progressMap.isEmpty()) {
                     item(key = "files-more") {
@@ -763,7 +783,11 @@ private fun CountChip(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
 }
 
 @Composable
-private fun FileRow(name: String, size: Long, prog: com.gpic.android.data.progress.FileProgress?, takenMs: Long = 0) {
+private fun FileRow(
+    file: DjiFile,
+    prog: com.gpic.android.data.progress.FileProgress?,
+    onFetchCameraThumb: (suspend () -> ByteArray?)? = null,
+) {
     val ctx = LocalContext.current
     val active = prog != null && prog.status in setOf(
         UploadStatus.PREPARING, UploadStatus.HASHING, UploadStatus.CHECKING,
@@ -773,32 +797,15 @@ private fun FileRow(name: String, size: Long, prog: com.gpic.android.data.progre
         // Compact rows: a long batch should fit ~12 per screen, not 8.
         Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    when {
-                        prog == null -> Icons.Default.Image
-                        prog.status == UploadStatus.COMPLETED -> Icons.Default.CheckCircle
-                        prog.status == UploadStatus.SKIPPED -> Icons.Default.Verified
-                        prog.status == UploadStatus.ERROR -> Icons.Default.Error
-                        prog.status == UploadStatus.CANCELLED || prog.status == UploadStatus.REJECTED -> Icons.Default.Block
-                        prog.status == UploadStatus.UPLOADING || prog.status == UploadStatus.RESUMING -> Icons.Default.CloudUpload
-                        else -> Icons.Default.HourglassTop
-                    },
-                    contentDescription = null,
-                    tint = when (prog?.status) {
-                        UploadStatus.COMPLETED -> MaterialTheme.colorScheme.primary
-                        UploadStatus.SKIPPED -> MaterialTheme.colorScheme.secondary
-                        UploadStatus.ERROR -> MaterialTheme.colorScheme.error
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                )
+                FileThumb(file = file, onFetchCameraThumb = onFetchCameraThumb)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(file.displayName, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     SelectionContainer {
                         Text(
                             listOfNotNull(
-                                formatSize(size),
-                                takenMs.takeIf { it > 0 }?.let { "taken ${formatDate(it)}" },
+                                formatSize(file.sizeBytes),
+                                file.takenMs.takeIf { it > 0 }?.let { "taken ${formatDate(it)}" },
                                 prog?.detailLine ?: "Queued",
                             ).joinToString(" • "),
                             style = MaterialTheme.typography.bodySmall,
@@ -806,13 +813,35 @@ private fun FileRow(name: String, size: Long, prog: com.gpic.android.data.progre
                         )
                     }
                 }
+                if (prog != null) {
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        when (prog.status) {
+                            UploadStatus.COMPLETED -> Icons.Default.CheckCircle
+                            UploadStatus.SKIPPED -> Icons.Default.Verified
+                            UploadStatus.ERROR -> Icons.Default.Error
+                            UploadStatus.CANCELLED, UploadStatus.REJECTED -> Icons.Default.Block
+                            UploadStatus.UPLOADING, UploadStatus.RESUMING -> Icons.Default.CloudUpload
+                            else -> Icons.Default.HourglassTop
+                        },
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = when (prog.status) {
+                            UploadStatus.COMPLETED -> MaterialTheme.colorScheme.primary
+                            UploadStatus.SKIPPED -> MaterialTheme.colorScheme.secondary
+                            UploadStatus.ERROR -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
                 if (active) {
+                    Spacer(Modifier.width(4.dp))
                     Text("${prog!!.percentage.toInt()}%", style = MaterialTheme.typography.labelMedium)
                 }
                 if (prog != null && prog.status == UploadStatus.ERROR) {
                     IconButton(onClick = {
                         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText("gpic-error", "FAIL $name [${prog.status}] ${prog.message} (err=${prog.error})"))
+                        cm.setPrimaryClip(ClipData.newPlainText("gpic-error", "FAIL ${file.displayName} [${prog.status}] ${prog.message} (err=${prog.error})"))
                         Toast.makeText(ctx, "Error copied — paste it here", Toast.LENGTH_SHORT).show()
                     }) {
                         Icon(Icons.Default.ContentCopy, contentDescription = "Copy error")
@@ -823,6 +852,118 @@ private fun FileRow(name: String, size: Long, prog: com.gpic.android.data.progre
                 Spacer(Modifier.height(8.dp))
                 LinearProgressIndicator(progress = { prog!!.percentage / 100f }, modifier = Modifier.fillMaxWidth())
             }
+        }
+    }
+}
+
+@Composable
+private fun FileThumb(
+    file: DjiFile,
+    onFetchCameraThumb: (suspend () -> ByteArray?)?,
+) {
+    val ctx = LocalContext.current
+    val imageLoader = remember(ctx) { (ctx.applicationContext as? GpicApp)?.imageLoader }
+    val thumbPx = with(LocalDensity.current) { 44.dp.roundToPx() }
+    val thumbUri = file.thumbUri ?: file.file?.let { Uri.fromFile(it).toString() }
+    val rawOrUnsupported = isRawOrUnsupported(file.displayName)
+    val canLoad = imageLoader != null && !rawOrUnsupported && (thumbUri != null || file.cameraThumbPath != null)
+
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!canLoad) {
+            ThumbPlaceholder(file)
+        } else {
+            val reqData = remember(
+                file.key,
+                file.displayName,
+                thumbPx,
+                file.lastModified,
+                thumbUri,
+                file.cameraThumbPath,
+                file.cameraStorage,
+                onFetchCameraThumb != null,
+            ) {
+                ThumbRequest(
+                    key = file.key,
+                    displayName = file.displayName,
+                    sizePx = thumbPx,
+                    modifiedMs = file.lastModified,
+                    thumbUri = thumbUri,
+                    cameraThumbPath = file.cameraThumbPath,
+                    cameraStorage = file.cameraStorage,
+                    fetchCameraThumb = onFetchCameraThumb,
+                )
+            }
+            val request = remember(ctx, reqData, thumbPx) {
+                ImageRequest.Builder(ctx)
+                    .data(reqData)
+                    .size(thumbPx)
+                    .build()
+            }
+            SubcomposeAsyncImage(
+                model = request,
+                contentDescription = file.displayName,
+                imageLoader = imageLoader,
+                contentScale = ContentScale.Crop,
+                loading = { ThumbPlaceholder(file) },
+                error = { ThumbPlaceholder(file) },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        if (isVideoName(file.displayName)) {
+            Icon(
+                Icons.Default.PlayArrow,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(2.dp)
+                    .size(14.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThumbPlaceholder(file: DjiFile) {
+    when {
+        isRawOrUnsupported(file.displayName) -> {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    if (file.extension in DjiFile.rawExtensions) Icons.Default.Camera else Icons.AutoMirrored.Filled.InsertDriveFile,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (file.extension.isNotEmpty()) {
+                    Text(
+                        file.extension.uppercase().take(4),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        isVideoName(file.displayName) -> {
+            Icon(
+                Icons.Default.Videocam,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        else -> {
+            Icon(
+                Icons.Default.Image,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

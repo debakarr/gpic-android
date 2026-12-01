@@ -261,6 +261,9 @@ class UploadManager(
             fp.deleted = true
             progress.incDeleted()
             fp.message = "$done • deleted from phone"
+            (context.applicationContext as? com.gpic.android.GpicApp)?.imageLoader?.let { loader ->
+                com.gpic.android.data.thumb.evict(loader, source.key, source.lastModifiedMs, source.thumbUri)
+            }
             return
         }
         Log.w("UploadManager", "delete-after failed: $err")

@@ -71,7 +71,7 @@ class DjiScanner(private val context: Context) {
             if (!ok) runCatching { context.contentResolver.query(uri, null, null, null, null)?.use(::read) }
             val finalName = name ?: uri.lastPathSegment?.substringAfterLast('/') ?: "file"
             if (finalName.substringAfterLast('.', "").lowercase() !in DjiFile.supported) continue
-            out.add(DjiFile(displayName = finalName, sizeBytes = size.coerceAtLeast(0), lastModified = modified, uri = uri))
+            out.add(DjiFile(displayName = finalName, sizeBytes = size.coerceAtLeast(0), lastModified = modified, uri = uri, thumbUri = uri.toString()))
         }
         out.sortedBy { it.sizeBytes }
     }
@@ -103,11 +103,13 @@ class DjiScanner(private val context: Context) {
                         continue
                     }
                     if (name.substringAfterLast('.', "").lowercase() !in DjiFile.supported) continue
+                    val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
                     out += DjiFile(
                         displayName = name,
                         sizeBytes = if (c.isNull(3)) 0 else c.getLong(3),
                         lastModified = if (c.isNull(4)) 0 else c.getLong(4),
-                        uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id),
+                        uri = docUri,
+                        thumbUri = docUri.toString(),
                     )
                 }
             }
@@ -218,6 +220,7 @@ class DjiScanner(private val context: Context) {
                             sizeBytes = f.length(),
                             lastModified = f.lastModified(),
                             file = f,
+                            thumbUri = Uri.fromFile(f).toString(),
                         )
                     )
                 }
@@ -246,7 +249,7 @@ class DjiScanner(private val context: Context) {
                 if (dcim.exists()) {
                     dcim.walkTopDown().forEach { f ->
                         if (f.isFile && f.extension.lowercase() in DjiFile.supported) {
-                            found.add(DjiFile(f.name, f.length(), f.lastModified(), file = f))
+                            found.add(DjiFile(f.name, f.length(), f.lastModified(), file = f, thumbUri = Uri.fromFile(f).toString()))
                         }
                     }
                 }

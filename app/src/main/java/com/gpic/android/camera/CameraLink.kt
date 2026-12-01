@@ -432,6 +432,36 @@ class CameraLink(context: Context) {
 
     fun url(path: String) = "http://$CAMERA_IP$path"
 
+    /**
+     * Fetches a thumbnail (`MISC/THM/...`) over the camera-bound HTTP client with short retries
+     * for DJI firmware busy responses (404/500). Returns null when disconnected or unavailable.
+     */
+    suspend fun fetchThumbBytes(storage: Int, path: String): ByteArray? {
+        if (path.isBlank() || path.startsWith(CameraFile.EXIF_THUMB)) return null
+        val urlPath = PathAddressing.byPath(storage, path)
+        repeat(3) { attempt ->
+            val client = httpClient() ?: return null
+            val call = client.newCall(Request.Builder().url(url(urlPath)).build())
+            val result = kotlinx.coroutines.suspendCancellableCoroutine<Any> { cont ->
+                cont.invokeOnCancellation { call.cancel() }
+                try {
+                    call.execute().use { r ->
+                        val body = if (r.isSuccessful) r.body?.bytes()?.takeIf { it.isNotEmpty() } else null
+                        cont.resumeWith(Result.success(body ?: r.code))
+                    }
+                } catch (_: Exception) {
+                    if (!cont.isCancelled) cont.resumeWith(Result.success(-1))
+                }
+            }
+            if (result is ByteArray) return result
+            val code = result as Int
+            if (code in 400..499 && code != 404) return null
+            if (httpClient() == null) return null
+            if (attempt < 2) kotlinx.coroutines.delay(300L * (attempt + 1))
+        }
+        return null
+    }
+
     private fun head(path: String): Int = runCatching {
         httpClient()!!.newCall(Request.Builder().url(url(path)).head().build()).execute().use { it.code }
     }.getOrDefault(-1)
