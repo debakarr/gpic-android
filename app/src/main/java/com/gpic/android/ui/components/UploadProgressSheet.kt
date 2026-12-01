@@ -1,0 +1,592 @@
+package com.gpic.android.ui.components
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.gpic.android.data.dji.DjiFile
+import com.gpic.android.data.progress.ErrorGroup
+import com.gpic.android.data.progress.UploadFileItem
+import com.gpic.android.data.progress.UploadRunPhase
+import com.gpic.android.data.progress.UploadStatus
+import com.gpic.android.data.progress.UploadUiState
+import com.gpic.android.data.progress.formatEtaShort
+import com.gpic.android.ui.screens.home.CountChip
+import com.gpic.android.ui.screens.home.FileThumb
+import com.gpic.android.ui.screens.home.ListFilter
+import com.gpic.android.ui.screens.home.formatDate
+import com.gpic.android.util.formatSize
+
+/**
+ * Pinned upload status bar shown across shell tabs above the bottom NavigationBar
+ * whenever a run is active or until a completed run is dismissed.
+ */
+@Composable
+fun PinnedUploadStatusBar(
+    state: UploadUiState,
+    onOpenSheet: () -> Unit,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (!state.showBar) return
+
+    val active = state.phase.isActive
+    val hasFailures = state.failed > 0
+    val containerColor = when {
+        active -> MaterialTheme.colorScheme.surfaceContainerHigh
+        hasFailures -> MaterialTheme.colorScheme.errorContainer
+        else -> MaterialTheme.colorScheme.secondaryContainer
+    }
+    val contentColor = when {
+        active -> MaterialTheme.colorScheme.onSurface
+        hasFailures -> MaterialTheme.colorScheme.onErrorContainer
+        else -> MaterialTheme.colorScheme.onSecondaryContainer
+    }
+
+    Surface(
+        color = containerColor,
+        contentColor = contentColor,
+        tonalElevation = 4.dp,
+        shadowElevation = 4.dp,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenSheet)) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            if (active) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (state.phase == UploadRunPhase.PREPARING || state.phase == UploadRunPhase.CANCELLING) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Icon(
+                            Icons.Default.CloudUpload,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Text(
+                        text = state.barSummary(),
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        Icons.Default.KeyboardArrowUp,
+                        contentDescription = "Expand upload progress",
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                if (state.phase == UploadRunPhase.PREPARING || state.totalBytes <= 0L) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().height(3.dp),
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        progress = { state.fraction },
+                        modifier = Modifier.fillMaxWidth().height(3.dp),
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        if (hasFailures) Icons.Default.Error else Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = state.barSummary(),
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = onOpenSheet,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    ) {
+                        Text("Review")
+                    }
+                    if (state.retryableCount > 0) {
+                        TextButton(
+                            onClick = onRetry,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        ) {
+                            Text("Retry")
+                        }
+                    }
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "Dismiss upload summary",
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun UploadProgressSheet(
+    state: UploadUiState,
+    canRetry: Boolean,
+    cameraConnected: Boolean,
+    onFetchCameraThumb: suspend (DjiFile) -> ByteArray?,
+    onCancel: () -> Unit,
+    onRetryFailed: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var listFilter by rememberSaveable { mutableStateOf(ListFilter.ALL) }
+    val expandedGroups = remember { mutableStateMapOf<String, Boolean>() }
+    val listState = rememberLazyListState()
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.88f)
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = phaseHeading(state),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Default.Close, contentDescription = "Close")
+                }
+            }
+
+            OverallProgressHeader(state = state)
+
+            UploadProgressCountsRow(state = state)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (state.phase.isActive) {
+                    OutlinedButton(
+                        onClick = onCancel,
+                        enabled = state.phase != UploadRunPhase.CANCELLING,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (state.phase == UploadRunPhase.CANCELLING) "Stopping transfers…" else "Cancel")
+                    }
+                } else if (state.retryableCount > 0 && canRetry) {
+                    Button(
+                        onClick = onRetryFailed,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Retry failed (${state.retryableCount})")
+                    }
+                }
+                if (state.errorGroups.isNotEmpty()) {
+                    OutlinedButton(
+                        onClick = { copyErrorsToClipboard(context, state) },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Copy errors")
+                    }
+                }
+            }
+
+            val filteredItems = remember(state.items, listFilter) {
+                state.items.filter { listFilter.matches(it.status) }
+            }
+            val filterCounts = remember(state.items) {
+                ListFilter.entries.associateWith { f -> state.items.count { f.matches(it.status) } }
+            }
+
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = 24.dp),
+            ) {
+                if (state.errorGroups.isNotEmpty()) {
+                    item(key = "errors-header") {
+                        Text(
+                            text = "Grouped errors (${state.failed})",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    items(state.errorGroups, key = { "err:${it.key}" }) { group ->
+                        val expanded = expandedGroups[group.key] == true
+                        ErrorGroupCard(
+                            group = group,
+                            expanded = expanded,
+                            onToggle = { expandedGroups[group.key] = !expanded },
+                        )
+                    }
+                }
+
+                if (state.items.isNotEmpty()) {
+                    item(key = "files-header") {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Files (${state.items.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ListFilter.entries.forEach { f ->
+                                    FilterChip(
+                                        selected = listFilter == f,
+                                        onClick = { listFilter = f },
+                                        label = { Text("${f.label} ${filterCounts[f] ?: 0}") },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    items(
+                        items = filteredItems,
+                        key = { "file:${it.key}" },
+                        contentType = { "upload-file" },
+                    ) { item ->
+                        UploadSheetFileRow(
+                            item = item,
+                            onFetchCameraThumb = if (item.file.cameraThumbPath != null && cameraConnected) {
+                                { onFetchCameraThumb(item.file) }
+                            } else null,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun OverallProgressHeader(state: UploadUiState, modifier: Modifier = Modifier) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "${state.doneCount} of ${state.totalFiles} files",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = if (state.phase.isFinished) "100%" else "${state.percent}%",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        if (state.phase == UploadRunPhase.PREPARING || (state.phase.isActive && state.totalBytes <= 0L)) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        } else {
+            LinearProgressIndicator(
+                progress = { if (state.phase.isActive) state.fraction else 1f },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "${formatSize(state.processedBytes)} of ${formatSize(state.totalBytes)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            if (state.phase == UploadRunPhase.UPLOADING && state.bytesPerSec > 0L) {
+                val eta = state.etaSeconds?.takeIf { it > 0L }?.let { " · ${formatEtaShort(it)}" } ?: ""
+                Text(
+                    text = "${formatSize(state.bytesPerSec)}/s$eta",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        }
+        state.notice?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun UploadProgressCountsRow(state: UploadUiState, modifier: Modifier = Modifier) {
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (state.uploaded > 0 || state.doneCount == 0) {
+            CountChip(Icons.Default.CheckCircle, "${state.uploaded} uploaded", MaterialTheme.colorScheme.primary)
+        }
+        if (state.alreadyThere > 0) {
+            CountChip(Icons.Default.Verified, "${state.alreadyThere} already there", MaterialTheme.colorScheme.secondary)
+        }
+        if (state.skipped > 0) {
+            CountChip(Icons.Default.SkipNext, "${state.skipped} skipped", MaterialTheme.colorScheme.secondary)
+        }
+        if (state.rejected > 0) {
+            CountChip(Icons.Default.Block, "${state.rejected} rejected", MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (state.failed > 0) {
+            CountChip(Icons.Default.Error, "${state.failed} failed", MaterialTheme.colorScheme.error)
+        }
+        if (state.cancelled > 0) {
+            CountChip(Icons.Default.Cancel, "${state.cancelled} cancelled", MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (state.deleted > 0) {
+            CountChip(Icons.Default.DeleteSweep, "${state.deleted} deleted", MaterialTheme.colorScheme.secondary)
+        }
+        if (state.relocated > 0) {
+            CountChip(Icons.Default.LocationOn, "${state.relocated} with location", MaterialTheme.colorScheme.tertiary)
+        }
+    }
+}
+
+@Composable
+internal fun ErrorGroupCard(
+    group: ErrorGroup,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    val context = LocalContext.current
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggle)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    Icons.Default.ErrorOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${group.title} (${group.count})",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                    Text(
+                        text = group.sampleMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f),
+                        maxLines = if (expanded) 4 else 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Icon(
+                    if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (expanded) "Collapse" else "Expand",
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.error.copy(alpha = 0.25f))
+                    group.files.forEach { f ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = f.fileName,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                SelectionContainer {
+                                    Text(
+                                        text = f.error ?: f.message,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(
+                                        ClipData.newPlainText(
+                                            "gpic-error",
+                                            "FAIL ${f.fileName}: ${f.error ?: f.message}",
+                                        ),
+                                    )
+                                    Toast.makeText(context, "Error copied", Toast.LENGTH_SHORT).show()
+                                },
+                                modifier = Modifier.size(32.dp),
+                            ) {
+                                Icon(
+                                    Icons.Default.ContentCopy,
+                                    contentDescription = "Copy error",
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UploadSheetFileRow(
+    item: UploadFileItem,
+    onFetchCameraThumb: (suspend () -> ByteArray?)?,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FileThumb(file = item.file, onFetchCameraThumb = onFetchCameraThumb)
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = item.file.displayName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = listOfNotNull(
+                            formatSize(item.file.sizeBytes),
+                            item.file.takenMs.takeIf { it > 0 }?.let { "taken ${formatDate(it)}" },
+                            item.detailLine,
+                        ).joinToString(" • "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (item.status == UploadStatus.ERROR) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+                if (item.isActive) {
+                    Text("${item.percentage.toInt()}%", style = MaterialTheme.typography.labelMedium)
+                } else {
+                    Icon(
+                        when (item.status) {
+                            UploadStatus.COMPLETED -> Icons.Default.CheckCircle
+                            UploadStatus.SKIPPED -> Icons.Default.Verified
+                            UploadStatus.ERROR -> Icons.Default.Error
+                            UploadStatus.CANCELLED, UploadStatus.REJECTED -> Icons.Default.Block
+                            else -> Icons.Default.HourglassTop
+                        },
+                        contentDescription = item.statusLabel,
+                        modifier = Modifier.size(18.dp),
+                        tint = when (item.status) {
+                            UploadStatus.COMPLETED -> MaterialTheme.colorScheme.primary
+                            UploadStatus.SKIPPED -> MaterialTheme.colorScheme.secondary
+                            UploadStatus.ERROR -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+            }
+            if (item.isActive) {
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    progress = { (item.percentage / 100f).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+internal fun phaseHeading(state: UploadUiState): String = when (state.phase) {
+    UploadRunPhase.IDLE -> "Upload activity"
+    UploadRunPhase.PREPARING -> "Preparing upload…"
+    UploadRunPhase.UPLOADING -> "Uploading"
+    UploadRunPhase.CANCELLING -> "Cancelling…"
+    UploadRunPhase.COMPLETE -> if (state.wasCancelled) "Cancelled" else "Upload complete"
+    UploadRunPhase.COMPLETE_WITH_ERRORS -> "Finished with errors"
+}
+
+internal fun copyErrorsToClipboard(context: Context, state: UploadUiState) {
+    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    cm.setPrimaryClip(ClipData.newPlainText("gpic-errors", state.formatErrorsForClipboard()))
+    Toast.makeText(context, "Copied ${state.failed} errors", Toast.LENGTH_LONG).show()
+}

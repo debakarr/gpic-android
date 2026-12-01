@@ -32,7 +32,11 @@ import com.gpic.android.data.dji.MediaGrouper
 import com.gpic.android.data.dji.MediaKind
 import com.gpic.android.data.progress.FileProgress
 import com.gpic.android.data.progress.ProgressTracker
+import com.gpic.android.data.progress.SpeedEstimator
+import com.gpic.android.data.progress.UploadRunPhase
 import com.gpic.android.data.progress.UploadStatus
+import com.gpic.android.data.progress.UploadUiState
+import com.gpic.android.data.progress.buildUploadUiState
 import com.gpic.android.data.stats.LiveStats
 import com.gpic.android.data.stats.SystemStatsCollector
 import com.gpic.android.data.upload.MediaSource
@@ -51,6 +55,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -155,6 +160,9 @@ class HomeViewModel(
     private val _state = MutableStateFlow(HomeUiState())
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
 
+    private val _uploadUiState = MutableStateFlow(UploadUiState())
+    val uploadUiState: StateFlow<UploadUiState> = _uploadUiState.asStateFlow()
+
     private val _groups = MutableStateFlow<List<MediaGroup>>(emptyList())
     val groups: StateFlow<List<MediaGroup>> = _groups.asStateFlow()
 
@@ -171,6 +179,14 @@ class HomeViewModel(
     private val exifCache = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private var cleanupJob: kotlinx.coroutines.Job? = null
     private var statsJob: kotlinx.coroutines.Job? = null
+    private var uiTickerJob: kotlinx.coroutines.Job? = null
+    private val speedEstimator = SpeedEstimator()
+    private var prevMonotonicBytes: Long = 0L
+    private var uploadUiDismissed: Boolean = false
+    private var lastNotifyMs: Long = 0L
+    private var lastNotifiedPhase: UploadRunPhase? = null
+    private var lastNotifiedDone: Int = -1
+    private var lastNotifiedPercent: Int = -1
     @Volatile private var batchCancelled = false
 
     val cameraLink: CameraLink? =
@@ -738,6 +754,55 @@ class HomeViewModel(
 
     fun startCameraUpload() = startUpload(_state.value.cameraFilteredFiles, isCleanup = false)
 
+    fun dismissUploadBar() {
+        if (_state.value.uploadRunning) return
+        uploadUiDismissed = true
+        refreshUploadUiState()
+    }
+
+    private fun resetProgressTracking() {
+        speedEstimator.reset()
+        prevMonotonicBytes = 0L
+    }
+
+    private fun refreshUploadUiState(
+        nowMs: Long = System.currentTimeMillis(),
+        forceNotify: Boolean = false,
+    ) {
+        val st = _state.value
+        val ui = buildUploadUiState(
+            runFiles = st.runFiles,
+            progressMap = st.progressMap,
+            totalFiles = st.totalFiles,
+            totalBytes = st.totalBytes,
+            uploadRunning = st.uploadRunning,
+            cancelling = st.cancelling,
+            wasCancelled = st.wasCancelled,
+            notice = st.notice,
+            prevMonotonicBytes = prevMonotonicBytes,
+            speedEstimator = speedEstimator,
+            nowMs = nowMs,
+            dismissed = uploadUiDismissed,
+        )
+        prevMonotonicBytes = ui.processedBytes
+        _uploadUiState.value = ui
+
+        if (st.uploadRunning) {
+            val shouldNotify = forceNotify ||
+                ui.phase != lastNotifiedPhase ||
+                ui.doneCount != lastNotifiedDone ||
+                ui.percent != lastNotifiedPercent ||
+                nowMs - lastNotifyMs >= 1000L
+            if (shouldNotify) {
+                lastNotifyMs = nowMs
+                lastNotifiedPhase = ui.phase
+                lastNotifiedDone = ui.doneCount
+                lastNotifiedPercent = ui.percent
+                UploadService.update(context, ui)
+            }
+        }
+    }
+
     fun startUpload(only: List<DjiFile>? = null, isCleanup: Boolean = _state.value.source == Source.CLEANUP) {
         if (_state.value.uploadRunning) return
         val files = (only ?: _state.value.files).sortedBy { it.sizeBytes }
@@ -748,6 +813,12 @@ class HomeViewModel(
         val cleanupRun = !fromCamera && isCleanup
         viewModelScope.launch {
             batchCancelled = false
+            uploadUiDismissed = false
+            lastNotifyMs = 0L
+            lastNotifiedPhase = null
+            lastNotifiedDone = -1
+            lastNotifiedPercent = -1
+            resetProgressTracking()
             _state.value = _state.value.copy(
                 uploadRunning = true, cancelling = false, wasCancelled = false, progressMap = emptyMap(),
                 runFiles = files, runIsCleanup = cleanupRun,
@@ -756,7 +827,15 @@ class HomeViewModel(
                 totalFiles = files.size, totalBytes = files.sumOf { it.sizeBytes },
                 completed = 0, failed = 0, skipped = 0, rejected = 0, relocated = 0, deleted = 0, notice = null,
             )
+            refreshUploadUiState(forceNotify = true)
             UploadService.start(context)
+            uiTickerJob?.cancel()
+            uiTickerJob = launch {
+                while (isActive) {
+                    delay(UI_STATE_INTERVAL_MS)
+                    refreshUploadUiState()
+                }
+            }
             try {
                 when {
                     fromCamera && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> uploadFromCamera(files, cfg, cred)
@@ -766,9 +845,11 @@ class HomeViewModel(
                         .takeIf { it > 0 }?.let { notice(staleCopiesNote(it)) }
                 }
             } finally {
+                uiTickerJob?.cancel()
                 statsJob?.cancel()
-                UploadService.stop(context)
                 _state.value = _state.value.copy(uploadRunning = false, cancelling = false, wasCancelled = _state.value.cancelling)
+                refreshUploadUiState()
+                UploadService.stop(context)
                 // A cancel or a failure can leave a full or partial camera copy behind.
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) refreshStaged()
             }
@@ -776,7 +857,7 @@ class HomeViewModel(
     }
 
     /**
-     * Upload [files] through UploadManager, mirroring its progress into UI state + notification.
+     * Upload [files] through UploadManager, mirroring its progress into UI state.
      * @param sourceFor null = files are local (phone, USB, or staged camera copies).
      * @return final per-file progress.
      */
@@ -787,6 +868,7 @@ class HomeViewModel(
         sourceFor: ((DjiFile) -> MediaSource)? = null,
         deleteAfter: Boolean = cfg.deleteAfterUpload,
     ): Map<String, FileProgress> = coroutineScope {
+        resetProgressTracking()
         val mgr = UploadManager(
             context, cred,
             threads = cfg.uploadThreads,
@@ -799,8 +881,6 @@ class HomeViewModel(
         uploadManager = mgr
         if (batchCancelled) mgr.cancel()
         val job = launch {
-            var lastNotifyMs = 0L
-            var lastNotifiedDone = -1
             mgr.progressFlow.collect { map ->
                 val tracker = mgr.progress
                 _state.value = _state.value.copy(
@@ -812,18 +892,6 @@ class HomeViewModel(
                     relocated = tracker.relocated,
                     deleted = tracker.deleted,
                 )
-                // Throttle notification updates: progress emits several times per second.
-                val now = System.currentTimeMillis()
-                if (tracker.doneCount != lastNotifiedDone || now - lastNotifyMs > 2000) {
-                    lastNotifyMs = now
-                    lastNotifiedDone = tracker.doneCount
-                    val sent = map.values.sumOf { it.settledBytes }
-                    UploadService.update(
-                        context,
-                        "${formatSize(sent)} of ${formatSize(tracker.totalBytes)} sent",
-                        tracker.doneCount, tracker.totalFiles,
-                    )
-                }
             }
         }
         // Morphe-style live CPU/RAM/network while uploading
@@ -845,7 +913,18 @@ class HomeViewModel(
             job.cancel()
             statsJob?.cancel()
         }
-        mgr.progress.snapshot()
+        val finalSnapshot = mgr.progress.snapshot()
+        val tracker = mgr.progress
+        _state.value = _state.value.copy(
+            progressMap = finalSnapshot,
+            completed = tracker.completed,
+            failed = tracker.failed,
+            skipped = tracker.skipped,
+            rejected = tracker.rejected,
+            relocated = tracker.relocated,
+            deleted = tracker.deleted,
+        )
+        finalSnapshot
     }
 
     // ---- camera over WiFi ------------------------------------------------------------------------
@@ -966,6 +1045,7 @@ class HomeViewModel(
             notice("Not enough space on the phone: need ${formatSize(need)}, ${formatSize(free)} free. Pick fewer files, clear the downloaded copies below, or use stream mode.")
             return@withContext null
         }
+        resetProgressTracking()
         val tracker = ProgressTracker()
         files.forEach { tracker.addFile(it.key, it.sizeBytes, it.displayName) }
         fun emit() = _state.update { it.copy(progressMap = tracker.snapshot()) }
@@ -976,7 +1056,7 @@ class HomeViewModel(
             val fp = tracker.get(f.key)
             fp.status = UploadStatus.DOWNLOADING
             notice("Downloading ${i + 1} of ${files.size} from the camera")
-            UploadService.update(context, "Downloading ${f.displayName} from the camera", i, files.size)
+            emit()
             try {
                 val local = stager.download(link, f, { batchCancelled }) { got ->
                     if (fp.trackUpload(got, f.sizeBytes)) emit()
@@ -1044,10 +1124,12 @@ class HomeViewModel(
         batchCancelled = true
         uploadManager?.cancel()
         _state.value = _state.value.copy(cancelling = true)
+        refreshUploadUiState(forceNotify = true)
     }
 
     override fun onCleared() {
         batchCancelled = true
+        uiTickerJob?.cancel()
         uploadManager?.cancel()
         cameraLink?.disconnect()
         UploadService.stop(context)
@@ -1057,6 +1139,7 @@ class HomeViewModel(
         private const val FREE_SPACE_MARGIN = 200L * 1024 * 1024
         private const val DJI_FOLDERS = "dji_folders"
         private const val CLEANUP_FOLDERS = "cleanup_folders"
+        private const val UI_STATE_INTERVAL_MS = 250L
     }
 }
 

@@ -14,20 +14,22 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.gpic.android.MainActivity
+import com.gpic.android.data.progress.NotificationSummary
+import com.gpic.android.data.progress.UploadUiState
 import com.gpic.android.ui.navigation.AppRoutes
 import com.gpic.android.util.Constants
 
 /**
  * Foreground service to keep uploads alive when app is backgrounded.
- * Actual upload work runs in HomeViewModel coroutines; service just holds the notification,
- * which HomeViewModel refreshes via [update] as files finish.
+ * Actual upload work runs in HomeViewModel coroutines; service holds the notification,
+ * which HomeViewModel refreshes from [UploadUiState] so counts, percent, and ETA match the in-app bar.
  */
 class UploadService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Must reach startForeground even when the batch already ended, or the system crashes us.
-        startForeground(Constants.NOTIF_ID, buildNotification(this, "Preparing upload…", 0, 0))
+        startForeground(Constants.NOTIF_ID, buildNotification(this, UploadUiState().notificationSummary()))
         running = true
         holdLocks()
         if (stopRequested) stopSelf()
@@ -74,6 +76,8 @@ class UploadService : Service() {
     }
 
     companion object {
+        const val EXTRA_EXPAND_PROGRESS_SHEET = "expand_progress_sheet"
+
         // Main-thread only (ViewModel + service callbacks), so no locking needed.
         private var running = false
         /** Safety net if a run never ends cleanly. */
@@ -91,29 +95,33 @@ class UploadService : Service() {
             if (running) context.stopService(Intent(context, UploadService::class.java))
         }
 
-        /** Replace the ongoing notification with determinate "done of total" progress. */
-        fun update(context: Context, text: String, done: Int, total: Int) {
+        /** Replace the ongoing notification directly from [UploadUiState] (single source of truth). */
+        fun update(context: Context, state: UploadUiState) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) return
-            NotificationManagerCompat.from(context).notify(Constants.NOTIF_ID, buildNotification(context, text, done, total))
+            NotificationManagerCompat.from(context).notify(
+                Constants.NOTIF_ID,
+                buildNotification(context, state.notificationSummary()),
+            )
         }
 
-        private fun buildNotification(context: Context, text: String, done: Int, total: Int): Notification {
+        private fun buildNotification(context: Context, summary: NotificationSummary): Notification {
             val open = PendingIntent.getActivity(
                 context, 0,
-                Intent(Intent.ACTION_VIEW, Uri.parse(AppRoutes.DEEP_LINK_ACTIVITY), context, MainActivity::class.java)
+                Intent(Intent.ACTION_VIEW, Uri.parse(AppRoutes.DEEP_LINK_ACTIVITY_EXPAND), context, MainActivity::class.java)
+                    .putExtra(EXTRA_EXPAND_PROGRESS_SHEET, true)
                     .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             return NotificationCompat.Builder(context, Constants.NOTIF_CHANNEL_ID)
-                .setContentTitle(if (total > 0) "Uploading $done of $total to Google Photos" else "GPic")
-                .setContentText(text)
+                .setContentTitle(summary.title)
+                .setContentText(summary.text)
                 .setSmallIcon(android.R.drawable.stat_sys_upload)
                 .setContentIntent(open)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
-                .setProgress(total, done, total == 0)
+                .setProgress(summary.max, summary.progress, summary.indeterminate)
                 .build()
         }
     }

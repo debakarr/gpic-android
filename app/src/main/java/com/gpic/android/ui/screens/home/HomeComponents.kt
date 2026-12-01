@@ -183,66 +183,6 @@ internal fun TypeFilterRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun ProgressSection(state: HomeUiState, onCancel: () -> Unit, onCopyErrors: () -> Unit) {
-    val done = state.completed + state.failed + state.skipped + state.rejected
-    // Byte-weighted: with smallest-first ordering a file count races ahead of the real transfer.
-    val sentBytes = state.progressMap.values.sumOf { it.settledBytes }
-    val totalBytes = state.progressMap.values.sumOf { it.totalBytes }.takeIf { it > 0 } ?: state.totalBytes
-    val fraction = if (totalBytes > 0) (sentBytes.toFloat() / totalBytes).coerceIn(0f, 1f) else 0f
-    val heading = when {
-        state.cancelling -> "Cancelling…"
-        state.uploadRunning -> "Uploading"
-        state.wasCancelled -> "Cancelled"
-        state.failed > 0 -> "Finished with errors"
-        else -> "Upload complete"
-    }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(heading, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Text("$done / ${state.totalFiles}", style = MaterialTheme.typography.titleMedium)
-            }
-            LinearProgressIndicator(progress = { if (state.uploadRunning) fraction else 1f }, modifier = Modifier.fillMaxWidth())
-            if (state.uploadRunning) {
-                Text("${formatSize(sentBytes)} of ${formatSize(totalBytes)}", style = MaterialTheme.typography.bodySmall)
-            }
-            state.notice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (state.completed > 0 || done == 0) CountChip(Icons.Default.CheckCircle, "${state.completed} uploaded", MaterialTheme.colorScheme.primary)
-                if (state.skipped > 0) CountChip(Icons.Default.Verified, "${state.skipped} already there", MaterialTheme.colorScheme.secondary)
-                if (state.relocated > 0) CountChip(Icons.Default.LocationOn, "${state.relocated} re-uploaded with location", MaterialTheme.colorScheme.tertiary)
-                if (state.deleted > 0) CountChip(Icons.Default.DeleteSweep, "${state.deleted} deleted from phone", MaterialTheme.colorScheme.secondary)
-                if (state.rejected > 0) CountChip(Icons.Default.Block, "${state.rejected} not accepted by Google Photos", MaterialTheme.colorScheme.onSurfaceVariant)
-                if (state.failed > 0) CountChip(Icons.Default.Error, "${state.failed} failed", MaterialTheme.colorScheme.error)
-            }
-            if (state.uploadRunning) {
-                OutlinedButton(onClick = onCancel, enabled = !state.cancelling, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Stop, null); Spacer(Modifier.width(8.dp))
-                    Text(if (state.cancelling) "Stopping current transfers…" else "Cancel")
-                }
-            }
-            if (state.failed > 0) {
-                OutlinedButton(onClick = onCopyErrors, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.ContentCopy, null); Spacer(Modifier.width(8.dp)); Text("Copy ${state.failed} errors")
-                }
-            }
-        }
-    }
-}
-
-internal fun copyUploadErrors(context: Context, state: HomeUiState) {
-    val sb = StringBuilder()
-    sb.append("GPic upload errors: ${state.completed} done, ${state.skipped} skipped, ${state.failed} failed of ${state.totalFiles}\n")
-    state.progressMap.values.filter { it.status == UploadStatus.ERROR }.forEach { fp ->
-        sb.append("FAIL ${fp.fileName} [${fp.status}] ${fp.message} (err=${fp.error})\n")
-    }
-    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    cm.setPrimaryClip(ClipData.newPlainText("gpic-errors", sb.toString()))
-    Toast.makeText(context, "Copied ${state.failed} errors — paste it here", Toast.LENGTH_LONG).show()
-}
-
 @Composable
 internal fun CountChip(icon: ImageVector, label: String, color: Color) {
     Row(verticalAlignment = Alignment.CenterVertically) {

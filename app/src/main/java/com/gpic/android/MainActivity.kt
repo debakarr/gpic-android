@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
@@ -28,6 +29,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.core.util.Consumer
@@ -43,6 +47,10 @@ import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navDeepLink
 import com.gpic.android.camera.CameraState
+import com.gpic.android.data.progress.UploadRunPhase
+import com.gpic.android.data.progress.UploadUiState
+import com.gpic.android.ui.components.PinnedUploadStatusBar
+import com.gpic.android.ui.components.UploadProgressSheet
 import com.gpic.android.ui.navigation.AppRoutes
 import com.gpic.android.ui.screens.activity.ActivityScreen
 import com.gpic.android.ui.screens.albums.AlbumsScreen
@@ -57,6 +65,7 @@ import com.gpic.android.ui.screens.home.LibraryScreen
 import com.gpic.android.ui.screens.home.Source
 import com.gpic.android.ui.screens.settings.SettingsScreen
 import com.gpic.android.ui.theme.GpicTheme
+import com.gpic.android.upload.UploadService
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -72,15 +81,25 @@ class MainActivity : ComponentActivity() {
                 val albumsVm = viewModel { AlbumsViewModel(app, app.credentialStore) }
                 val editorVm = viewModel { EditorViewModel(app, app.credentialStore) }
                 val homeState by homeVm.state.collectAsState()
+                val uploadUiState by homeVm.uploadUiState.collectAsState()
                 val albumState by albumsVm.state.collectAsState()
                 val backStackEntry by nav.currentBackStackEntryAsState()
                 val currentDestination = backStackEntry?.destination
                 val inShell = currentDestination == null ||
                     currentDestination.hierarchy.any { it.route == AppRoutes.SHELL }
+                var showProgressSheet by rememberSaveable { mutableStateOf(false) }
 
                 // Refresh auth whenever navigation changes (e.g. returning from Auth).
                 LaunchedEffect(backStackEntry) {
                     homeVm.refreshAuth()
+                }
+
+                // Expand progress sheet when launched from the foreground upload notification.
+                LaunchedEffect(Unit) {
+                    if (shouldExpandSheet(intent)) {
+                        showProgressSheet = true
+                        clearExpandFlag(intent)
+                    }
                 }
 
                 // Route notification/deep-link taps and USB attachments arriving on an existing task.
@@ -88,6 +107,10 @@ class MainActivity : ComponentActivity() {
                     val listener = Consumer<Intent> { newIntent ->
                         setIntent(newIntent)
                         nav.handleDeepLink(newIntent)
+                        if (shouldExpandSheet(newIntent)) {
+                            showProgressSheet = true
+                            clearExpandFlag(newIntent)
+                        }
                         if (newIntent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) {
                             homeVm.refreshUsb()
                         }
@@ -100,11 +123,20 @@ class MainActivity : ComponentActivity() {
                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
                     bottomBar = {
                         if (inShell) {
-                            AppBottomBar(
-                                currentDestination = currentDestination,
-                                homeState = homeState,
-                                onSelectTab = { route -> navigateToTab(nav, route) },
-                            )
+                            Column {
+                                PinnedUploadStatusBar(
+                                    state = uploadUiState,
+                                    onOpenSheet = { showProgressSheet = true },
+                                    onRetry = { homeVm.retryFailed() },
+                                    onDismiss = { homeVm.dismissUploadBar() },
+                                )
+                                AppBottomBar(
+                                    currentDestination = currentDestination,
+                                    homeState = homeState,
+                                    uploadUiState = uploadUiState,
+                                    onSelectTab = { route -> navigateToTab(nav, route) },
+                                )
+                            }
                         }
                     },
                 ) { outerPadding ->
@@ -123,7 +155,6 @@ class MainActivity : ComponentActivity() {
                                     vm = homeVm,
                                     onNavigateAuth = { nav.navigate(AppRoutes.AUTH) { launchSingleTop = true } },
                                     onNavigateSettings = { navigateToTab(nav, AppRoutes.SETTINGS) },
-                                    onNavigateActivity = { navigateToTab(nav, AppRoutes.ACTIVITY) },
                                     onNavigateAlbums = { nav.navigate(AppRoutes.ALBUMS) { launchSingleTop = true } },
                                     onNavigateEditor = { nav.navigate(AppRoutes.EDITOR) { launchSingleTop = true } },
                                     onOpenCamera = { navigateToTab(nav, AppRoutes.CAMERA) },
@@ -144,7 +175,10 @@ class MainActivity : ComponentActivity() {
                             }
                             composable(
                                 route = AppRoutes.ACTIVITY,
-                                deepLinks = listOf(navDeepLink { uriPattern = AppRoutes.DEEP_LINK_ACTIVITY }),
+                                deepLinks = listOf(
+                                    navDeepLink { uriPattern = AppRoutes.DEEP_LINK_ACTIVITY },
+                                    navDeepLink { uriPattern = "${AppRoutes.DEEP_LINK_ACTIVITY}?expand={expand}" },
+                                ),
                             ) {
                                 ActivityScreen(
                                     vm = homeVm,
@@ -181,8 +215,33 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+
+                if (showProgressSheet && uploadUiState.phase != UploadRunPhase.IDLE) {
+                    UploadProgressSheet(
+                        state = uploadUiState,
+                        canRetry = homeState.hasAuth && homeState.authProblem == null,
+                        cameraConnected = homeState.camera is CameraState.Ready,
+                        onFetchCameraThumb = { file -> homeVm.fetchCameraThumb(file) },
+                        onCancel = { homeVm.cancelUpload() },
+                        onRetryFailed = { homeVm.retryFailed() },
+                        onDismiss = { showProgressSheet = false },
+                    )
+                }
             }
         }
+    }
+}
+
+private fun shouldExpandSheet(intent: Intent?): Boolean {
+    if (intent == null) return false
+    return intent.getBooleanExtra(UploadService.EXTRA_EXPAND_PROGRESS_SHEET, false) ||
+        AppRoutes.shouldExpandProgressSheet(intent.dataString)
+}
+
+private fun clearExpandFlag(intent: Intent?) {
+    intent?.removeExtra(UploadService.EXTRA_EXPAND_PROGRESS_SHEET)
+    if (AppRoutes.shouldExpandProgressSheet(intent?.dataString)) {
+        intent?.data = android.net.Uri.parse(AppRoutes.DEEP_LINK_ACTIVITY)
     }
 }
 
@@ -203,6 +262,7 @@ private val shellNavItems = listOf(
 private fun AppBottomBar(
     currentDestination: NavDestination?,
     homeState: HomeUiState,
+    uploadUiState: UploadUiState,
     onSelectTab: (String) -> Unit,
 ) {
     NavigationBar {
@@ -211,8 +271,8 @@ private fun AppBottomBar(
             val badgeText = when (item.route) {
                 AppRoutes.CAMERA -> if (homeState.camera is CameraState.Ready) "" else null
                 AppRoutes.ACTIVITY -> when {
-                    homeState.uploadRunning -> ""
-                    homeState.failed > 0 -> "${homeState.failed}"
+                    uploadUiState.phase.isActive -> ""
+                    uploadUiState.failed > 0 -> "${uploadUiState.failed}"
                     else -> null
                 }
                 else -> null

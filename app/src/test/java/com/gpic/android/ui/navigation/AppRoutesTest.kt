@@ -27,8 +27,18 @@ class AppRoutesTest {
         assertEquals(AppRoutes.LIBRARY, AppRoutes.routeForDeepLink("gpic://library"))
         assertEquals(AppRoutes.CAMERA, AppRoutes.routeForDeepLink("gpic://camera"))
         assertEquals(AppRoutes.ACTIVITY, AppRoutes.routeForDeepLink("gpic://activity"))
+        assertEquals(AppRoutes.ACTIVITY, AppRoutes.routeForDeepLink("gpic://activity?expand=1"))
         assertNull(AppRoutes.routeForDeepLink("gpic://settings"))
         assertNull(AppRoutes.routeForDeepLink("https://example.com"))
         assertNull(AppRoutes.routeForDeepLink(null))
+    }
+
+    @Test fun activityExpandQueryControlsSheetExpansion() {
+        assertTrue(AppRoutes.shouldExpandProgressSheet("gpic://activity?expand=1"))
+        assertTrue(AppRoutes.shouldExpandProgressSheet("gpic://activity?foo=bar&expand=true"))
+        assertFalse(AppRoutes.shouldExpandProgressSheet("gpic://activity"))
+        assertFalse(AppRoutes.shouldExpandProgressSheet("gpic://activity?expand=0"))
+        assertFalse(AppRoutes.shouldExpandProgressSheet("gpic://library?expand=1"))
+        assertFalse(AppRoutes.shouldExpandProgressSheet(null))
     }
 }

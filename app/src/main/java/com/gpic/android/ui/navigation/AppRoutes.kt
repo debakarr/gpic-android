@@ -18,16 +18,25 @@ object AppRoutes {
     const val DEEP_LINK_LIBRARY = "gpic://library"
     const val DEEP_LINK_CAMERA = "gpic://camera"
     const val DEEP_LINK_ACTIVITY = "gpic://activity"
+    const val DEEP_LINK_ACTIVITY_EXPAND = "gpic://activity?expand=1"
 
     val shellTabs: List<String> = listOf(LIBRARY, CAMERA, ACTIVITY, SETTINGS)
 
     fun isShellTab(route: String?): Boolean = route in shellTabs
 
     /** Maps an incoming `gpic://` deep-link URI string to its shell destination route, or null. */
-    fun routeForDeepLink(uri: String?): String? = when (uri) {
+    fun routeForDeepLink(uri: String?): String? = when (uri?.substringBefore('?')) {
         DEEP_LINK_LIBRARY -> LIBRARY
         DEEP_LINK_CAMERA -> CAMERA
         DEEP_LINK_ACTIVITY -> ACTIVITY
         else -> null
+    }
+
+    /** True when the deep-link targets Activity and requests expanding the upload progress sheet. */
+    fun shouldExpandProgressSheet(uri: String?): Boolean {
+        if (uri == null || uri.substringBefore('?') != DEEP_LINK_ACTIVITY) return false
+        val query = uri.substringAfter('?', "")
+        if (query.isEmpty()) return false
+        return query.split('&').any { it == "expand=1" || it.equals("expand=true", ignoreCase = true) }
     }
 }

@@ -75,7 +75,6 @@ fun LibraryScreen(
     vm: HomeViewModel,
     onNavigateAuth: () -> Unit,
     onNavigateSettings: () -> Unit,
-    onNavigateActivity: () -> Unit,
     onNavigateAlbums: () -> Unit = {},
     onNavigateEditor: () -> Unit = {},
     onOpenCamera: () -> Unit = {},
@@ -202,20 +201,7 @@ fun LibraryScreen(
                 )
             } else {
                 TopAppBar(
-                    title = {
-                        Column(if (busy) Modifier.clickable(onClick = onNavigateActivity) else Modifier) {
-                            Text("Library")
-                            if (busy) {
-                                val done = state.completed + state.failed + state.skipped + state.rejected
-                                Text(
-                                    "${if (state.cancelling) "Cancelling" else "Uploading"} $done of ${state.totalFiles}" +
-                                        (if (state.failed > 0) " • ${state.failed} failed" else ""),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
-                    },
+                    title = { Text("Library") },
                     actions = {
                         AccountChip(
                             hasAuth = state.hasAuth,
@@ -311,10 +297,7 @@ fun LibraryScreen(
                 onSelectAll = vm::selectAllTypes,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
             )
-            InlineStatusStrip(
-                state = state,
-                onNavigateActivity = onNavigateActivity,
-            )
+            InlineStatusStrip(state = state)
 
             val refreshing = state.isScanning || state.cleanup.progress != null
             PullToRefreshBox(
@@ -859,9 +842,8 @@ private fun CompactSourceBar(state: HomeUiState, onClick: () -> Unit) {
 }
 
 @Composable
-private fun InlineStatusStrip(state: HomeUiState, onNavigateActivity: () -> Unit) {
+private fun InlineStatusStrip(state: HomeUiState) {
     val scanning = state.isScanning || state.cleanup.progress != null
-    val hasRun = state.uploadRunning || (state.libraryRan && state.progressMap.isNotEmpty())
     if (scanning) {
         Column(Modifier.fillMaxWidth()) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -869,35 +851,6 @@ private fun InlineStatusStrip(state: HomeUiState, onNavigateActivity: () -> Unit
                 text = state.cleanup.progress ?: "Scanning…",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
-            )
-        }
-    } else if (hasRun) {
-        val done = state.completed + state.failed + state.skipped + state.rejected
-        val sentBytes = state.progressMap.values.sumOf { it.settledBytes }
-        val totalBytes = state.progressMap.values.sumOf { it.totalBytes }.takeIf { it > 0 } ?: state.totalBytes
-        val fraction = if (totalBytes > 0) (sentBytes.toFloat() / totalBytes).coerceIn(0f, 1f) else 0f
-        Column(Modifier.fillMaxWidth().clickable(onClick = onNavigateActivity)) {
-            LinearProgressIndicator(
-                progress = { if (state.uploadRunning) fraction else 1f },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            val summary = if (state.uploadRunning) {
-                "${if (state.cancelling) "Cancelling" else "Uploading"} $done/${state.totalFiles} · ${formatSize(sentBytes)} / ${formatSize(totalBytes)}"
-            } else {
-                listOfNotNull(
-                    state.completed.takeIf { it > 0 }?.let { "$it uploaded" },
-                    state.skipped.takeIf { it > 0 }?.let { "$it skipped" },
-                    state.failed.takeIf { it > 0 }?.let { "$it failed" },
-                    state.rejected.takeIf { it > 0 }?.let { "$it rejected" },
-                ).joinToString(" · ").ifEmpty { "Finished" }
-            }
-            Text(
-                text = summary,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (state.failed > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
             )
         }

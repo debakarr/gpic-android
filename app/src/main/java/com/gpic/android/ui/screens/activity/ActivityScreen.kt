@@ -6,7 +6,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -15,13 +17,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.gpic.android.camera.CameraState
+import com.gpic.android.data.progress.UploadRunPhase
+import com.gpic.android.data.progress.UploadUiState
+import com.gpic.android.ui.components.ErrorGroupCard
+import com.gpic.android.ui.components.OverallProgressHeader
 import com.gpic.android.ui.components.SystemStatsCard
+import com.gpic.android.ui.components.UploadProgressCountsRow
+import com.gpic.android.ui.components.copyErrorsToClipboard
+import com.gpic.android.ui.components.phaseHeading
 import com.gpic.android.ui.screens.home.FileRow
 import com.gpic.android.ui.screens.home.HomeViewModel
 import com.gpic.android.ui.screens.home.ListFilter
-import com.gpic.android.ui.screens.home.ProgressSection
 import com.gpic.android.ui.screens.home.ScrollToTopFab
-import com.gpic.android.ui.screens.home.copyUploadErrors
 import com.gpic.android.ui.screens.home.plural
 import kotlinx.coroutines.launch
 
@@ -32,8 +39,9 @@ fun ActivityScreen(
     contentWindowInsets: WindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal),
 ) {
     val state by vm.state.collectAsState()
+    val uiState by vm.uploadUiState.collectAsState()
     val context = LocalContext.current
-    val busy = state.uploadRunning
+    val busy = uiState.phase.isActive
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -41,12 +49,10 @@ fun ActivityScreen(
     val toTop: () -> Unit = { scope.launch { listState.animateScrollToItem(0) } }
     var statsExpanded by rememberSaveable { mutableStateOf(true) }
     var listFilter by rememberSaveable { mutableStateOf(ListFilter.ALL) }
+    val expandedErrors = remember { mutableStateMapOf<String, Boolean>() }
 
-    val hasProgress = busy || state.progressMap.isNotEmpty() || state.completed > 0 ||
-        state.failed > 0 || state.skipped > 0 || state.rejected > 0 || state.notice != null
-    val retryable = if (state.progressMap.isNotEmpty()) {
-        state.runFiles.count { ListFilter.FAILED.matches(state.progressMap[it.key]?.status) }
-    } else 0
+    val hasProgress = uiState.phase != UploadRunPhase.IDLE || state.notice != null
+    val retryable = uiState.retryableCount
 
     Scaffold(
         contentWindowInsets = contentWindowInsets,
@@ -56,10 +62,8 @@ fun ActivityScreen(
                     Column {
                         Text("Activity")
                         if (busy) {
-                            val done = state.completed + state.failed + state.skipped + state.rejected
                             Text(
-                                "${if (state.cancelling) "Cancelling" else "Uploading"} $done of ${state.totalFiles}" +
-                                    (if (state.failed > 0) " • ${state.failed} failed" else ""),
+                                text = uiState.barSummary(),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -114,10 +118,28 @@ fun ActivityScreen(
 
             if (hasProgress) {
                 item(key = "progress") {
-                    ProgressSection(
-                        state = state,
+                    ActivityProgressCard(
+                        uiState = uiState,
                         onCancel = { vm.cancelUpload() },
-                        onCopyErrors = { copyUploadErrors(context, state) },
+                        onCopyErrors = { copyErrorsToClipboard(context, uiState) },
+                    )
+                }
+            }
+
+            if (uiState.errorGroups.isNotEmpty()) {
+                item(key = "errors-header") {
+                    Text(
+                        text = "Grouped errors (${uiState.failed})",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                items(uiState.errorGroups, key = { "err:${it.key}" }) { group ->
+                    val expanded = expandedErrors[group.key] == true
+                    ErrorGroupCard(
+                        group = group,
+                        expanded = expanded,
+                        onToggle = { expandedErrors[group.key] = !expanded },
                     )
                 }
             }
@@ -126,8 +148,8 @@ fun ActivityScreen(
                 item(key = "stats") {
                     SystemStatsCard(
                         stats = state.systemStats,
-                        doneCount = state.completed + state.failed + state.skipped + state.rejected,
-                        totalFiles = state.totalFiles,
+                        doneCount = uiState.doneCount,
+                        totalFiles = uiState.totalFiles,
                         isUploading = busy,
                         expanded = statsExpanded,
                         onToggle = { statsExpanded = !statsExpanded },
@@ -167,6 +189,39 @@ fun ActivityScreen(
             }
 
             item(key = "fab-spacer") { Spacer(Modifier.height(80.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun ActivityProgressCard(
+    uiState: UploadUiState,
+    onCancel: () -> Unit,
+    onCopyErrors: () -> Unit,
+) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(phaseHeading(uiState), style = MaterialTheme.typography.titleMedium)
+            OverallProgressHeader(state = uiState)
+            UploadProgressCountsRow(state = uiState)
+            if (uiState.phase.isActive) {
+                OutlinedButton(
+                    onClick = onCancel,
+                    enabled = uiState.phase != UploadRunPhase.CANCELLING,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Default.Stop, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (uiState.phase == UploadRunPhase.CANCELLING) "Stopping current transfers…" else "Cancel")
+                }
+            }
+            if (uiState.errorGroups.isNotEmpty()) {
+                OutlinedButton(onClick = onCopyErrors, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.ContentCopy, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Copy ${uiState.failed} errors")
+                }
+            }
         }
     }
 }
