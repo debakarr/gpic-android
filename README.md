@@ -1,6 +1,6 @@
 # GPic
 
-Android app that uploads photos and videos to Google Photos — from a DJI Action 4 over USB-C, any other USB storage, or the phone itself. Companion to [gpic](https://github.com/debakarr/gpic) (the Python version). The upload protocol is a port of [gotohp](https://github.com/xob0t/gotohp) by [xob0t](https://github.com/xob0t), who did the reverse engineering work on the internal Google Photos mobile API.
+Android app that uploads photos and videos to Google Photos — from a DJI Action 4 over USB-C, any other USB storage, or the phone itself. Companion to [gpic-desktop](https://github.com/debakarr/gpic-desktop) (the Python version). The upload protocol is a port of [gotohp](https://github.com/xob0t/gotohp) by [xob0t](https://github.com/xob0t), who did the reverse engineering work on the internal Google Photos mobile API.
 
 ## Features
 
@@ -169,4 +169,4 @@ This uses the unofficial internal Google Photos mobile API, not the official Lib
 
 ## License
 
-MIT — same as desktop [gpic](https://github.com/debakarr/gpic).
+MIT — same as desktop [gpic-desktop](https://github.com/debakarr/gpic-desktop).

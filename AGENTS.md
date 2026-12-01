@@ -4,12 +4,12 @@
 
 ## Project Overview
 
-**GPic** is an Android companion for [gpic](https://github.com/debakarr/gpic) (Python tool, itself a port of [gotohp](https://github.com/xob0t/gotohp)). It uploads DJI Action 4 photos & videos to Google Photos over USB-C, using the same reverse-engineered internal mobile API (Pixel spoofing for unlimited storage).
+**GPic** is an Android companion for [gpic-desktop](https://github.com/debakarr/gpic-desktop) (Python tool, itself a port of [gotohp](https://github.com/xob0t/gotohp)). It uploads DJI Action 4 photos & videos to Google Photos over USB-C, using the same reverse-engineered internal mobile API (Pixel spoofing for unlimited storage).
 
 - **Package:** `com.gpic.android`
 - **App entry:** `MainActivity` → Compose NavHost (home/auth/settings)
 - **Current version:** `1.9.1 (23)` — see `app/build.gradle.kts` (`versionCode`/`versionName` + `releaseVersion`)
-- **Repo:** `github.com/debakarr/gpic-android` (private), branch `main`
+- **Repo:** `github.com/debakarr/gpic-android` (public), branch `main`
 
 ## Tech Stack
 

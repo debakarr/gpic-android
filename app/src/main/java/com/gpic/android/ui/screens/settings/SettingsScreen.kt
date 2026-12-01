@@ -129,7 +129,7 @@ fun SettingsScreen(store: CredentialStore, onBack: () -> Unit) {
             ListItem(
                 headlineContent = { Text("GPic Android") },
                 supportingContent = {
-                    Text("Companion to github.com/debakarr/gpic. Uses the Google Photos mobile upload API with resumable transfers and hash-based dedup.")
+                    Text("Companion to github.com/debakarr/gpic-desktop. Uses the Google Photos mobile upload API with resumable transfers and hash-based dedup.")
                 },
             )
             ListItem(
