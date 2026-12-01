@@ -8,10 +8,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import com.gpic.android.data.albums.MediaIndex
+import com.gpic.android.data.api.GooglePhotosApi
+import com.gpic.android.data.auth.Credential
 import com.gpic.android.data.auth.CredentialStore
+import com.gpic.android.data.cache.AccountState
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -33,8 +38,57 @@ fun AuthScreen(
     var authInput by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var isError by remember { mutableStateOf(false) }
+    var pendingRemove by remember { mutableStateOf<Credential?>(null) }
+    var deleteLocalHistory by remember { mutableStateOf(false) }
     val config by store.configFlow.collectAsState()
     val ctx = LocalContext.current
+
+    pendingRemove?.let { cred ->
+        AlertDialog(
+            onDismissRequest = { pendingRemove = null },
+            title = { Text("Remove ${cred.email}?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        "Removing this account deletes its stored auth token from this device. " +
+                            "Local upload history and album index are kept by default so re-adding this exact account restores them.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Checkbox(
+                            checked = deleteLocalHistory,
+                            onCheckedChange = { deleteLocalHistory = it },
+                        )
+                        Text(
+                            "Also delete local upload history and album index",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val removed = store.removeCredential(cred.email)
+                    if (deleteLocalHistory && removed != null) {
+                        AccountState.from(ctx).deleteAccountState(removed.accountId)
+                        MediaIndex.evict(removed.accountId)
+                        GooglePhotosApi.clearRateState(removed.accountId)
+                        message = "Removed ${cred.email} and cleared local history"
+                    } else {
+                        message = "Removed ${cred.email} (local history kept)"
+                    }
+                    isError = false
+                    pendingRemove = null
+                }) { Text("Remove") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRemove = null }) { Text("Cancel") }
+            },
+        )
+    }
 
     Scaffold(topBar = { CenterAlignedTopAppBar(title = { Text("Google Photos account") }, navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.Default.Close, null) } }) }) { padding ->
         // imePadding: keep Save reachable above the keyboard.
@@ -66,7 +120,7 @@ fun AuthScreen(
                                 if (c.email != config.selectedEmail) {
                                     TextButton(onClick = { store.setActive(c.email); message = "Active: ${c.email}"; isError = false }) { Text("Use") }
                                 }
-                                TextButton(onClick = { store.removeCredential(c.email); message = "Removed ${c.email}"; isError = false }) { Text("Remove") }
+                                TextButton(onClick = { pendingRemove = c; deleteLocalHistory = false }) { Text("Remove") }
                             }
                         }
                         HorizontalDivider()

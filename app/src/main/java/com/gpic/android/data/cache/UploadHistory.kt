@@ -11,8 +11,12 @@ import java.io.File
  * hash it first. Lives in filesDir (not cache) so it survives cache clears; "Force re-upload"
  * bypasses it.
  */
-class UploadHistory(context: Context) {
-    private val file = File(context.filesDir, "gpic_upload_history.json")
+class UploadHistory(private val file: File, val accountId: String) {
+    constructor(context: Context, accountId: String) : this(
+        AccountState.from(context).historyFile(accountId),
+        accountId,
+    )
+
     private val entries: MutableMap<String, String> = load()
 
     private fun id(name: String, size: Long) = "$name|$size"
@@ -34,14 +38,25 @@ class UploadHistory(context: Context) {
         if (unsaved == 0) return
         unsaved = 0
         runCatching {
+            file.parentFile?.mkdirs()
+            val root = JSONObject()
+                .put("account_id", accountId)
+                .put("entries", JSONObject(entries as Map<*, *>))
             val tmp = File(file.path + ".tmp")
-            tmp.writeText(JSONObject(entries as Map<*, *>).toString())
+            tmp.writeText(root.toString())
             tmp.renameTo(file)
         }
     }
 
     private fun load(): MutableMap<String, String> = runCatching {
-        val o = JSONObject(file.readText())
+        val root = JSONObject(file.readText())
+        val o = if (root.has("entries")) {
+            val fileAccount = root.optString("account_id", "")
+            if (fileAccount.isNotEmpty() && fileAccount != accountId) return@runCatching mutableMapOf()
+            root.getJSONObject("entries")
+        } else {
+            root
+        }
         o.keys().asSequence().associateWith { o.getString(it) }.toMutableMap()
     }.getOrElse { mutableMapOf() }
 }

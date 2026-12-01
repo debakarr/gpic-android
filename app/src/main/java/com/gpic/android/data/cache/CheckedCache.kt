@@ -12,8 +12,12 @@ import java.io.File
  * folder checked every week) skips those without reading or asking again. An entry only counts while the
  * file is unchanged and for [MAX_AGE_MS]; callers don't use it when they're about to delete originals.
  */
-class CheckedCache(context: Context) {
-    private val file = File(context.filesDir, "gpic_checked.json")
+class CheckedCache(private val file: File, val accountId: String) {
+    constructor(context: Context, accountId: String) : this(
+        AccountState.from(context).checkedFile(accountId),
+        accountId,
+    )
+
     private val entries: MutableMap<String, Entry> = load()
     private var unsaved = 0
 
@@ -43,19 +47,28 @@ class CheckedCache(context: Context) {
         unsaved = 0
         val now = System.currentTimeMillis()
         entries.values.removeAll { now - it.checkedAt > MAX_AGE_MS }
-        val o = JSONObject()
+        val entriesObj = JSONObject()
         entries.forEach { (k, e) ->
-            o.put(k, JSONObject().put("s", e.size).put("m", e.modified).put("k", e.mediaKey).put("t", e.checkedAt))
+            entriesObj.put(k, JSONObject().put("s", e.size).put("m", e.modified).put("k", e.mediaKey).put("t", e.checkedAt))
         }
+        val root = JSONObject().put("account_id", accountId).put("entries", entriesObj)
         runCatching {
+            file.parentFile?.mkdirs()
             val tmp = File(file.path + ".tmp")
-            tmp.writeText(o.toString())
+            tmp.writeText(root.toString())
             tmp.renameTo(file)
         }
     }
 
     private fun load(): MutableMap<String, Entry> = runCatching {
-        val o = JSONObject(file.readText())
+        val root = JSONObject(file.readText())
+        val o = if (root.has("entries")) {
+            val fileAccount = root.optString("account_id", "")
+            if (fileAccount.isNotEmpty() && fileAccount != accountId) return@runCatching HashMap()
+            root.getJSONObject("entries")
+        } else {
+            root
+        }
         o.keys().asSequence().associateWithTo(HashMap()) { k ->
             val e = o.getJSONObject(k)
             Entry(e.getLong("s"), e.getLong("m"), e.getString("k"), e.getLong("t"))

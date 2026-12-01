@@ -9,8 +9,12 @@ import java.io.File
  * Disk-based cache for resumable upload sessions.
  * TTL 24h – Google upload IDs expire.
  */
-class UploadCache(context: Context) {
-    private val file = File(context.cacheDir, "gpic_upload_cache.json")
+class UploadCache(private val file: File, val accountId: String) {
+    constructor(context: Context, accountId: String) : this(
+        AccountState.from(context).uploadCacheFile(accountId),
+        accountId,
+    )
+
     private var cache: MutableMap<String, JSONObject> = mutableMapOf()
 
     companion object {
@@ -22,6 +26,7 @@ class UploadCache(context: Context) {
     @Synchronized
     fun get(filePath: String): JSONObject? {
         val entry = cache[filePath] ?: return null
+        if (entry.optString("account_id", "") != accountId) return null
         val ts = entry.optLong("timestamp", 0)
         if (System.currentTimeMillis() / 1000 - ts > TTL_SECONDS) {
             cache.remove(filePath)
@@ -34,6 +39,7 @@ class UploadCache(context: Context) {
     @Synchronized
     fun set(filePath: String, uploadId: String, fileSize: Long) {
         cache[filePath] = JSONObject().apply {
+            put("account_id", accountId)
             put("upload_id", uploadId)
             put("file_size", fileSize)
             put("timestamp", System.currentTimeMillis() / 1000)

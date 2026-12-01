@@ -6,6 +6,7 @@ import com.gpic.android.data.albums.IndexedMedia
 import com.gpic.android.data.albums.MediaIndex
 import com.gpic.android.data.api.GooglePhotosApi
 import com.gpic.android.data.auth.Credential
+import com.gpic.android.data.cache.AccountState
 import com.gpic.android.data.cache.UploadCache
 import com.gpic.android.data.cache.CheckedCache
 import com.gpic.android.data.cache.UploadHistory
@@ -41,9 +42,12 @@ class UploadManager(
     // Per run (see [start]): duplicate checks and commits from all workers, sent as one request each.
     private lateinit var hashBatcher: Batcher<ByteArray, String>
     private lateinit var commitBatcher: Batcher<GooglePhotosApi.CommitItem, String>
-    private val cache by lazy { UploadCache(context) }
-    private val history by lazy { UploadHistory(context) }
-    private val checked by lazy { CheckedCache(context) }
+    private val accountId = credential.accountId
+    private val accountState = AccountState.from(context).also { it.migrateIfNeeded(accountId) }
+    private val cache by lazy { UploadCache(accountState.uploadCacheFile(accountId), accountId) }
+    private val history by lazy { UploadHistory(accountState.historyFile(accountId), accountId) }
+    private val checked by lazy { CheckedCache(accountState.checkedFile(accountId), accountId) }
+    private val mediaIndex by lazy { MediaIndex.forAccount(context, accountId) }
 
     val progress = ProgressTracker()
     private val _results = mutableListOf<UploadResult>()
@@ -125,6 +129,7 @@ class UploadManager(
             language = credential.language,
             saverMode = saver,
             useQuota = useQuota,
+            accountId = accountId,
         )
 
         val requested = if (threads <= 0) autoThreads(sources.map { it.sizeBytes }) else threads
@@ -187,11 +192,11 @@ class UploadManager(
             commitBatcher.close()
         } } finally {
             // Also on cancellation: both stores batch their writes.
-            perf.time("indexFlush") { MediaIndex.get(context).flush() }
+            perf.time("indexFlush") { mediaIndex.flush() }
             perf.time("historyWrite") { history.flush(); checked.flush() }
         }
         publishProgress()
-        Log.i(Perf.TAG, "batch ${sources.size} files, $effectiveThreads threads, library pace ${"%.1f".format(GooglePhotosApi.libraryPacer.perSec)}/s: " +
+        Log.i(Perf.TAG, "batch ${sources.size} files, $effectiveThreads threads, library pace ${"%.1f".format(api?.libraryPacer?.perSec ?: 0.0)}/s: " +
             "${(System.nanoTime() - batchStart) / 1_000_000}ms total; ${perf.summary()}")
         _events.value = UploadEvent.UploadDone
     }
@@ -215,7 +220,7 @@ class UploadManager(
         if (mediaKey.isEmpty()) return
         perf.time("index") { runCatching {
             val c = source.captureInfo()
-            MediaIndex.get(context).record(IndexedMedia(mediaKey, source.displayName, c.takenMs, c.lat, c.lon, source.thumbUri))
+            mediaIndex.record(IndexedMedia(mediaKey, source.displayName, c.takenMs, c.lat, c.lon, source.thumbUri))
         }.onFailure { Log.w("UploadManager", "index failed for ${source.displayName}: ${it.message}") } }
     }
 

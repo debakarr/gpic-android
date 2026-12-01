@@ -1,19 +1,20 @@
 package com.gpic.android.data.albums
 
 import android.content.Context
+import com.gpic.android.data.cache.AccountState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * What GPic knows is in the library: media key + capture time/GPS of every file it uploaded or found
  * already there. Album suggestions are computed from this on the phone; it never leaves the device
  * (filesDir, and backups are off).
  */
-class MediaIndex private constructor(context: Context) {
-    private val file = File(context.filesDir, "gpic_media_index.json")
+class MediaIndex internal constructor(private val file: File, val accountId: String) {
     private val items: MutableMap<String, IndexedMedia>
     private val dismissed: MutableSet<String>
     private var dirty = 0
@@ -66,8 +67,12 @@ class MediaIndex private constructor(context: Context) {
                 m.localUri?.let { put("u", it) }; m.album?.let { put("a", it) }
             })
         }
-        val root = JSONObject().put("items", arr).put("dismissed", JSONArray(dismissed.toList()))
+        val root = JSONObject()
+            .put("account_id", accountId)
+            .put("items", arr)
+            .put("dismissed", JSONArray(dismissed.toList()))
         runCatching {
+            file.parentFile?.mkdirs()
             val tmp = File(file.path + ".tmp")
             tmp.writeText(root.toString())
             tmp.renameTo(file)
@@ -77,6 +82,9 @@ class MediaIndex private constructor(context: Context) {
 
     private fun load(): Pair<MutableMap<String, IndexedMedia>, MutableSet<String>> = runCatching {
         val root = JSONObject(file.readText())
+        if (root.has("account_id") && root.optString("account_id", "") != accountId) {
+            return@runCatching LinkedHashMap<String, IndexedMedia>() to mutableSetOf()
+        }
         val arr = root.getJSONArray("items")
         val map = LinkedHashMap<String, IndexedMedia>()
         for (i in 0 until arr.length()) {
@@ -94,8 +102,19 @@ class MediaIndex private constructor(context: Context) {
     }.getOrElse { LinkedHashMap<String, IndexedMedia>() to mutableSetOf() }
 
     companion object {
-        @Volatile private var instance: MediaIndex? = null
-        fun get(context: Context): MediaIndex =
-            instance ?: synchronized(this) { instance ?: MediaIndex(context.applicationContext).also { instance = it } }
+        private val instances = ConcurrentHashMap<String, MediaIndex>()
+
+        fun forAccount(context: Context, accountId: String): MediaIndex {
+            val appCtx = context.applicationContext
+            val state = AccountState.from(appCtx)
+            state.migrateIfNeeded(accountId)
+            return instances.computeIfAbsent(accountId) {
+                MediaIndex(state.mediaIndexFile(accountId), accountId)
+            }
+        }
+
+        fun evict(accountId: String) {
+            instances.remove(accountId)
+        }
     }
 }

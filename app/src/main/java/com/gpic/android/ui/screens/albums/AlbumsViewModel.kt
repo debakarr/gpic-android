@@ -8,10 +8,16 @@ import com.gpic.android.data.albums.AlbumSuggester
 import com.gpic.android.data.albums.MediaIndex
 import com.gpic.android.data.albums.Suggestion
 import com.gpic.android.data.api.GooglePhotosApi
+import com.gpic.android.data.auth.AppConfig
 import com.gpic.android.data.auth.CredentialStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,20 +46,45 @@ data class AlbumsUiState(
 }
 
 /** [context] must be the Application context. */
-@OptIn(FlowPreview::class)
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class AlbumsViewModel(context: Context, private val store: CredentialStore) : ViewModel() {
-    private val index = MediaIndex.get(context)
-    private val prefs = context.getSharedPreferences("gpic_prefs", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences("gpic_prefs", Context.MODE_PRIVATE)
     private val _state = MutableStateFlow(AlbumsUiState(minSize = prefs.getInt("album_min_size", 5)))
     val state: StateFlow<AlbumsUiState> = _state.asStateFlow()
 
     init {
-        // Recompute whenever an upload adds to the index (or an album/dismissal changes it). An upload bumps
-        // the version per file, so wait for a pause instead of regrouping the whole library each time.
-        viewModelScope.launch { index.version.debounce(300).collect { recompute() } }
+        // Recompute when the active account switches or when that account's index updates.
+        viewModelScope.launch {
+            store.configFlow
+                .map(::activeAccountId)
+                .distinctUntilChanged()
+                .flatMapLatest { accountId ->
+                    if (accountId == null) flowOf(null)
+                    else {
+                        val idx = MediaIndex.forAccount(appContext, accountId)
+                        idx.version.debounce(300).map { idx }
+                    }
+                }
+                .collect { idx -> recompute(idx) }
+        }
     }
 
-    private suspend fun recompute() {
+    private fun activeAccountId(config: AppConfig): String? {
+        val cred = if (config.selectedEmail.isBlank()) config.credentials.firstOrNull()
+        else config.credentials.firstOrNull { it.email.equals(config.selectedEmail, ignoreCase = true) }
+            ?: config.credentials.firstOrNull()
+        return cred?.accountId
+    }
+
+    private fun currentIndex(): MediaIndex? =
+        store.getActiveCredential()?.accountId?.let { MediaIndex.forAccount(appContext, it) }
+
+    private suspend fun recompute(index: MediaIndex?) {
+        if (index == null) {
+            _state.update { it.copy(suggestions = emptyList(), indexed = 0, selected = emptySet()) }
+            return
+        }
         val min = _state.value.minSize
         val (list, n) = withContext(Dispatchers.Default) {
             AlbumSuggester.suggest(index.all(), minSize = min, dismissed = index.dismissedIds()) to index.size()
@@ -65,7 +96,7 @@ class AlbumsViewModel(context: Context, private val store: CredentialStore) : Vi
     fun setMinSize(n: Int) {
         prefs.edit().putInt("album_min_size", n).apply()
         _state.update { it.copy(minSize = n) }
-        viewModelScope.launch { recompute() }
+        viewModelScope.launch { recompute(currentIndex()) }
     }
 
     fun rename(s: Suggestion, name: String) = _state.update { it.copy(names = it.names + (s.id to name)) }
@@ -80,6 +111,7 @@ class AlbumsViewModel(context: Context, private val store: CredentialStore) : Vi
 
     fun dismiss(s: Suggestion) {
         _state.update { it.copy(selected = it.selected - s.id) }
+        val index = currentIndex() ?: return
         viewModelScope.launch(Dispatchers.IO) { index.dismiss(s.id) }
     }
 
@@ -99,7 +131,8 @@ class AlbumsViewModel(context: Context, private val store: CredentialStore) : Vi
     private fun createAll(list: List<Suggestion>) {
         if (list.isEmpty() || _state.value.busy) return
         val cred = store.getActiveCredential() ?: return _state.update { it.copy(message = "Link Google Photos first") }
-        val api = GooglePhotosApi(cred.authString, cred.language)
+        val index = MediaIndex.forAccount(appContext, cred.accountId)
+        val api = GooglePhotosApi(cred.authString, cred.language, accountId = cred.accountId)
         viewModelScope.launch {
             val failed = mutableListOf<Pair<String, String>>()
             var made = 0

@@ -2,6 +2,7 @@ package com.gpic.android.data.api
 
 import android.util.Log
 import com.gpic.android.data.auth.AuthManager
+import com.gpic.android.data.auth.accountIdFromAuth
 import gphotos.AddMediaToAlbumOuterClass
 import gphotos.CommitTokenOuterClass
 import gphotos.CommitUploadOuterClass
@@ -17,6 +18,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.security.MessageDigest
 import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
@@ -28,10 +30,13 @@ class GooglePhotosApi(
     private val saverMode: Boolean = false,
     private val useQuota: Boolean = false,
     private val client: OkHttpClient = defaultClient(),
+    private val accountId: String = accountIdFromAuth(authString),
 ) {
     private val auth = AuthManager(client, language)
     private val retryConfig = RetryConfig(maxRetries = 3)
     private val userAgent = "com.google.android.apps.photos/49029607 (Linux; U; Android 9; en; Pixel XL; Build/PQ2A.190205.001; Cronet/127.0.6510.5) (gzip)"
+    private val rateState = rateStateFor(accountId)
+    val libraryPacer: Pacer get() = rateState.pacer
 
     private val model: String = when {
         useQuota -> "Pixel 8"
@@ -44,23 +49,31 @@ class GooglePhotosApi(
     @Volatile private var cancelled = false
     fun cancel() { cancelled = true }
 
+    internal class AccountRateState(
+        val pacer: Pacer = Pacer(initialPerSec = 8.0, minPerSec = 1.0, maxPerSec = 12.0),
+    ) {
+        @Volatile var quotaPauseUntil: Long = 0L
+        @Volatile var quotaLogged: Boolean = false
+
+        @Synchronized
+        fun pauseForQuota(ms: Long) {
+            quotaPauseUntil = maxOf(quotaPauseUntil, System.currentTimeMillis() + ms)
+        }
+    }
+
     companion object {
-        /** Shared by every request in the app: Google's limit is per account, not per connection. */
-        @Volatile private var quotaPauseUntil = 0L
-        @Volatile private var quotaLogged = false
+        private val rateStates = ConcurrentHashMap<String, AccountRateState>()
+
+        internal fun rateStateFor(accountKey: String): AccountRateState =
+            rateStates.computeIfAbsent(accountKey) { AccountRateState() }
+
+        fun clearRateState(accountKey: String) {
+            rateStates.remove(accountKey)
+        }
 
         fun hex(b: ByteArray): String = b.joinToString("") { "%02x".format(it) }
 
         private const val LIBRARY_HOST = "https://photosdata-pa.googleapis.com/"
-        /**
-         * Duplicate checks and commits share Google's per-minute, per-account limit on this host; 429s were seen
-         * at ~540 calls/min. Start a little under it and let [Pacer] find the edge.
-         */
-        val libraryPacer = Pacer(initialPerSec = 8.0, minPerSec = 1.0, maxPerSec = 12.0)
-
-        @Synchronized private fun pauseForQuota(ms: Long) {
-            quotaPauseUntil = maxOf(quotaPauseUntil, System.currentTimeMillis() + ms)
-        }
 
         private const val QUOTA_RETRIES = 6
         private val QUOTA_WAITS_MS = longArrayOf(10_000, 20_000, 40_000, 60_000)
@@ -107,7 +120,7 @@ class GooglePhotosApi(
         val paced = url.startsWith(LIBRARY_HOST)
         while (true) {
             awaitQuota()
-            if (paced) libraryPacer.await()
+            if (paced) rateState.pacer.await()
             try {
                 val req = Request.Builder()
                     .url(url)
@@ -116,7 +129,7 @@ class GooglePhotosApi(
                     .build()
                 val resp = client.newCall(req).execute()
                 if (resp.isSuccessful) {
-                    if (paced) libraryPacer.onSuccess()
+                    if (paced) rateState.pacer.onSuccess()
                     return resp
                 }
                 val code = resp.code
@@ -130,11 +143,11 @@ class GooglePhotosApi(
                 if (code == 429) {
                     // Google limits these calls per minute per account. Pause every worker (not just this one) long
                     // enough for the window to roll over, instead of failing files after a few seconds of retries.
-                    if (paced) libraryPacer.onRateLimited()
+                    if (paced) rateState.pacer.onRateLimited()
                     if (++quotaHits > QUOTA_RETRIES) break
                     val wait = retryAfter ?: QUOTA_WAITS_MS[minOf(quotaHits - 1, QUOTA_WAITS_MS.lastIndex)]
-                    pauseForQuota(wait)
-                    Log.w("GooglePhotosApi", "[$endpoint] rate-limited by Google (429); all requests pause ${wait / 1000}s (hit $quotaHits)")
+                    rateState.pauseForQuota(wait)
+                    Log.w("GooglePhotosApi", "[$endpoint] rate-limited by Google (429); account requests pause ${wait / 1000}s (hit $quotaHits)")
                     continue
                 }
                 if (attempt >= retryConfig.maxRetries) break
@@ -155,7 +168,7 @@ class GooglePhotosApi(
     }
 
     private fun awaitQuota() {
-        val wait = quotaPauseUntil - System.currentTimeMillis()
+        val wait = rateState.quotaPauseUntil - System.currentTimeMillis()
         if (wait > 0) Thread.sleep(wait)
     }
     private fun gunzipMaybe(bytes: ByteArray): ByteArray {
@@ -169,8 +182,8 @@ class GooglePhotosApi(
         return try {
             // Whole body (error replies are small): a cut-off gzip stream doesn't inflate.
             val text = resp.body?.bytes()?.let { gunzipMaybe(it) } ?: return ""
-            if (resp.code == 429 && !quotaLogged) {
-                quotaLogged = true
+            if (resp.code == 429 && !rateState.quotaLogged) {
+                rateState.quotaLogged = true
                 Log.w("GooglePhotosApi", "429 body: " + String(text).filter { it.code in 32..126 })
             }
             previewBytes(text)

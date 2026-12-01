@@ -124,7 +124,7 @@ class CredentialStore(context: Context) {
         // Parse Email from query string like "androidId=...&Email=...&Token=...&service=..."
         // Require master Token + androidId too, otherwise auth will fail later at hashing->token
         // exchange with cryptic UNREGISTERED_ON_API_CONSOLE.
-        val params = parseQueryString(authString)
+        val params = parseAuthParams(authString)
         val email = params["Email"] ?: params["email"] ?: return null
         if (email.isBlank()) return null
         val token = params["Token"] ?: params["token"] ?: return null
@@ -154,7 +154,7 @@ class CredentialStore(context: Context) {
      * sits next to it in logcat yields a token every Photos call rejects with 403.
      */
     fun serviceProblem(authString: String): String? {
-        val svc = parseQueryString(authString)["service"]
+        val svc = parseAuthParams(authString)["service"]
             ?: return "This line has no service= field. Copy the whole line that ends in service=…photos.native."
         if (svc.contains("photos")) return null
         if (svc.contains("userinfo")) return "This is the Google sign-in line (userinfo.profile), not the Photos one. Every upload would fail with 403. Copy the line containing photos.native instead."
@@ -162,22 +162,24 @@ class CredentialStore(context: Context) {
     }
 
     fun describeService(authString: String): String {
-        val params = parseQueryString(authString)
+        val params = parseAuthParams(authString)
         return params["service"] ?: "(no service= field — re-copy full line if auth fails)"
     }
 
-    fun removeCredential(email: String) {
+    fun removeCredential(email: String): Credential? {
         val current = loadConfig()
+        val removed = current.credentials.firstOrNull { it.email.equals(email, ignoreCase = true) }
         val filtered = current.credentials.filterNot { it.email.equals(email, ignoreCase = true) }
         val newSelected = if (current.selectedEmail.equals(email, ignoreCase = true)) {
             filtered.firstOrNull()?.email ?: ""
         } else current.selectedEmail
         saveConfig(current.copy(credentials = filtered, selectedEmail = newSelected))
+        return removed
     }
 
     fun setActive(email: String): Boolean {
         val current = loadConfig()
-        val match = current.credentials.firstOrNull { it.email.contains(email, ignoreCase = true) } ?: return false
+        val match = current.credentials.firstOrNull { it.email.equals(email, ignoreCase = true) } ?: return false
         saveConfig(current.copy(selectedEmail = match.email))
         return true
     }
@@ -198,24 +200,4 @@ class CredentialStore(context: Context) {
 
     fun getCredential(email: String): Credential? =
         loadConfig().credentials.firstOrNull { it.email.equals(email, ignoreCase = true) }
-
-    private fun parseQueryString(qs: String): Map<String, String> {
-        val map = mutableMapOf<String, String>()
-        // authString may be raw query string without leading '?'
-        val pairs = qs.split("&")
-        for (pair in pairs) {
-            val idx = pair.indexOf("=")
-            if (idx > 0) {
-                val k = pair.substring(0, idx).trim()
-                val v = pair.substring(idx + 1).trim()
-                // URL decode basic
-                try {
-                    map[k] = java.net.URLDecoder.decode(v, "UTF-8")
-                } catch (e: Exception) {
-                    map[k] = v
-                }
-            }
-        }
-        return map
-    }
 }
