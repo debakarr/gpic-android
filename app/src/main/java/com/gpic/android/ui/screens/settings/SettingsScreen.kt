@@ -36,17 +36,28 @@ private val AppConfig.quality: Quality
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(store: CredentialStore, onBack: () -> Unit) {
+fun SettingsScreen(
+    store: CredentialStore,
+    onBack: (() -> Unit)? = null,
+    contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
+) {
     val config by store.configFlow.collectAsState()
     // Changes apply immediately; there's no Save button to forget before pressing back.
     fun save(transform: AppConfig.() -> AppConfig) = store.saveConfig(store.loadConfig().transform())
 
-    Scaffold(topBar = {
-        TopAppBar(
-            title = { Text("Settings") },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-        )
-    }) { padding ->
+    Scaffold(
+        contentWindowInsets = contentWindowInsets,
+        topBar = {
+            TopAppBar(
+                title = { Text("Settings") },
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                    }
+                },
+            )
+        },
+    ) { padding ->
         Column(
             Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
         ) {

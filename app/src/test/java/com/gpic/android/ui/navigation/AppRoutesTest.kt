@@ -1,0 +1,34 @@
+package com.gpic.android.ui.navigation
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AppRoutesTest {
+    @Test fun shellTabsContainAllFourDestinationsInOrder() {
+        assertEquals(
+            listOf(AppRoutes.LIBRARY, AppRoutes.CAMERA, AppRoutes.ACTIVITY, AppRoutes.SETTINGS),
+            AppRoutes.shellTabs,
+        )
+        AppRoutes.shellTabs.forEach { assertTrue(AppRoutes.isShellTab(it)) }
+    }
+
+    @Test fun pushedRoutesAreOutsideShell() {
+        assertFalse(AppRoutes.isShellTab(AppRoutes.AUTH))
+        assertFalse(AppRoutes.isShellTab(AppRoutes.ALBUMS))
+        assertFalse(AppRoutes.isShellTab(AppRoutes.EDITOR))
+        assertFalse(AppRoutes.isShellTab(AppRoutes.SHELL))
+        assertFalse(AppRoutes.isShellTab(null))
+    }
+
+    @Test fun deepLinksMapToExpectedTabs() {
+        assertEquals(AppRoutes.LIBRARY, AppRoutes.routeForDeepLink("gpic://library"))
+        assertEquals(AppRoutes.CAMERA, AppRoutes.routeForDeepLink("gpic://camera"))
+        assertEquals(AppRoutes.ACTIVITY, AppRoutes.routeForDeepLink("gpic://activity"))
+        assertNull(AppRoutes.routeForDeepLink("gpic://settings"))
+        assertNull(AppRoutes.routeForDeepLink("https://example.com"))
+        assertNull(AppRoutes.routeForDeepLink(null))
+    }
+}

@@ -7,12 +7,14 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.gpic.android.MainActivity
+import com.gpic.android.ui.navigation.AppRoutes
 import com.gpic.android.util.Constants
 
 /**
@@ -100,7 +102,8 @@ class UploadService : Service() {
         private fun buildNotification(context: Context, text: String, done: Int, total: Int): Notification {
             val open = PendingIntent.getActivity(
                 context, 0,
-                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                Intent(Intent.ACTION_VIEW, Uri.parse(AppRoutes.DEEP_LINK_ACTIVITY), context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             return NotificationCompat.Builder(context, Constants.NOTIF_CHANNEL_ID)

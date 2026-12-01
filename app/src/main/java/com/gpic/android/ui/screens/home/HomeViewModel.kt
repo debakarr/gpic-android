@@ -82,11 +82,18 @@ data class HomeUiState(
     val totalFiles: Int = 0,
     val totalBytes: Long = 0L,
     val systemStats: LiveStats? = null,
-    /** Where files come from: phone storage / USB camera, or a DJI camera over WiFi. */
+    /** Where Library files come from: phone/USB storage or Free up space. */
     val source: Source = Source.DEVICE,
     val camera: CameraState = CameraState.Idle,
     /** Wireless transfers need Android 10+ (WifiNetworkSpecifier). */
     val cameraSupported: Boolean = false,
+    /** Files listed from a connected WiFi camera (independent from Library's [djiFiles]). */
+    val cameraFiles: List<DjiFile> = emptyList(),
+    /** Files belonging to the active or most recent upload run (shown on Activity). */
+    val runFiles: List<DjiFile> = emptyList(),
+    val runIsCleanup: Boolean = false,
+    val libraryRan: Boolean = false,
+    val cameraRan: Boolean = false,
     /** One-line status for the batch (camera download, waiting for internet, space freed, …). */
     val notice: String? = null,
     /** Photos re-uploaded because the library only had a copy without location. */
@@ -97,13 +104,18 @@ data class HomeUiState(
     val stagedCount: Int = 0,
     val stagedBytes: Long = 0L,
     val cleanup: CleanupState = CleanupState(),
-    /** File types to back up; applies to every source. Never empty. */
+    /** File types to back up; applies to Library and Camera. Never empty. */
     val typeFilter: Set<MediaKind> = MediaKind.entries.toSet(),
 ) {
-    /** [djiFiles] after the type filter: what the list shows and what Upload sends. */
+    /** [djiFiles] after the type filter: what Library shows and uploads. */
     val files: List<DjiFile> get() =
         if (typeFilter.size == MediaKind.entries.size) djiFiles else djiFiles.filter { it.kind in typeFilter }
     val filesBytes: Long get() = files.sumOf { it.sizeBytes }
+
+    /** [cameraFiles] after the type filter: what Camera shows and uploads. */
+    val cameraFilteredFiles: List<DjiFile> get() =
+        if (typeFilter.size == MediaKind.entries.size) cameraFiles else cameraFiles.filter { it.kind in typeFilter }
+    val cameraFilesBytes: Long get() = cameraFilteredFiles.sumOf { it.sizeBytes }
 }
 
 /** "Free up space": back up a folder's media older than [rule], then delete it from the phone. */
@@ -123,7 +135,7 @@ data class CleanupState(
     val folderNames: String get() = folders.joinToString { it.label }
 }
 
-enum class Source(val label: String) { DEVICE("Phone / USB"), CLEANUP("Free up space"), CAMERA("Camera WiFi") }
+enum class Source(val label: String) { DEVICE("Phone / USB"), CLEANUP("Free up space") }
 
 /** [context] must be the Application context: this ViewModel outlives Activity recreation. */
 class HomeViewModel(
@@ -155,10 +167,8 @@ class HomeViewModel(
                 link.state.collect { cs ->
                     _state.update { st ->
                         val listed = (cs as? CameraState.Ready)?.files?.map(::toDjiFile)
-                        if (listed != null && !st.uploadRunning && st.source == Source.CAMERA) st.copy(
-                            camera = cs, djiFiles = listed, djiSource = "camera",
-                            totalFiles = listed.size, totalBytes = listed.sumOf { it.sizeBytes },
-                            progressMap = emptyMap(), completed = 0, failed = 0, skipped = 0, rejected = 0,
+                        if (listed != null && !st.uploadRunning) st.copy(
+                            camera = cs, cameraFiles = listed, cameraRan = false,
                         ) else st.copy(camera = cs)
                     }
                 }
@@ -288,9 +298,7 @@ class HomeViewModel(
                 val files = com.gpic.android.util.Perf.log("pick ${uris.size} files") { scanner.filesFromUris(uris) }
                 _state.value = _state.value.copy(
                     djiFiles = files,
-                    progressMap = emptyMap(), completed = 0, failed = 0, skipped = 0, rejected = 0, relocated = 0, deleted = 0, notice = null,
-                    totalFiles = files.size,
-                    totalBytes = files.sumOf { it.sizeBytes },
+                    libraryRan = false,
                     isScanning = false,
                     scanError = if (files.isEmpty()) "The picked files are gone or aren't photos/videos — choose again" else null
                 )
@@ -304,9 +312,7 @@ class HomeViewModel(
         prefs.edit().remove("last_dji_files").apply()
         saveFolders(DJI_FOLDERS, "last_dji_uri", emptyList())
         val old = _state.value.djiFolders.map { it.uri }
-        // Also the last run's counters, or the progress card keeps showing "601 / 0".
-        _state.value = _state.value.copy(djiFolders = emptyList(), djiSource = "none", djiFiles = emptyList(), totalFiles = 0, totalBytes = 0, progressMap = emptyMap(), scanNote = null,
-            completed = 0, failed = 0, skipped = 0, rejected = 0, relocated = 0, deleted = 0, notice = null)
+        _state.value = _state.value.copy(djiFolders = emptyList(), djiSource = "none", djiFiles = emptyList(), libraryRan = false, scanNote = null)
         releaseUnused(old)
     }
 
@@ -323,10 +329,7 @@ class HomeViewModel(
                 val lost = _state.value.djiFolders.filter { it.uri in unreadable }
                 _state.value = _state.value.copy(
                     djiFiles = files,
-                    // A fresh list starts with no statuses (and the Upload button rather than Retry).
-                    progressMap = emptyMap(), completed = 0, failed = 0, skipped = 0, rejected = 0, relocated = 0, deleted = 0, notice = null,
-                    totalFiles = files.size,
-                    totalBytes = files.sumOf { it.sizeBytes },
+                    libraryRan = false,
                     isScanning = false,
                     scanNote = listOfNotNull(
                         note,
@@ -353,17 +356,14 @@ class HomeViewModel(
 
     fun selectSource(source: Source) {
         if (_state.value.uploadRunning || source == _state.value.source) return
-        if (source != Source.CAMERA) cameraLink?.disconnect()
         cleanupJob?.cancel()
         _state.update {
-            it.copy(source = source, djiFiles = emptyList(), totalFiles = 0, totalBytes = 0, progressMap = emptyMap(),
-                completed = 0, failed = 0, skipped = 0, rejected = 0, relocated = 0, deleted = 0, notice = null, djiSource = "none",
+            it.copy(source = source, djiFiles = emptyList(), libraryRan = false, djiSource = "none",
                 isScanning = false, scanError = null, cleanup = it.cleanup.copy(progress = null, error = null))
         }
         when (source) {
             Source.DEVICE -> restoreDeviceSelection()
             Source.CLEANUP -> scanCleanup()
-            Source.CAMERA -> {}
         }
     }
 
@@ -378,7 +378,7 @@ class HomeViewModel(
         val now = _state.value.typeFilter.let { if (kind in it) it - kind else it + kind }
         if (now.isEmpty()) return
         prefs.edit().putStringSet("type_filter", now.mapTo(HashSet()) { it.name }).apply()
-        _state.update { it.copy(typeFilter = now, progressMap = emptyMap(), completed = 0, failed = 0, skipped = 0, rejected = 0, relocated = 0, deleted = 0, notice = null) }
+        _state.update { it.copy(typeFilter = now, libraryRan = false, cameraRan = false) }
     }
 
     // ---- free up space ---------------------------------------------------------------------------
@@ -502,8 +502,7 @@ class HomeViewModel(
     private fun setCleanup(f: (CleanupState) -> CleanupState) = _state.update { it.copy(cleanup = f(it.cleanup)) }
 
     private fun setList(files: List<DjiFile>) = _state.update {
-        it.copy(djiFiles = files, totalFiles = files.size, totalBytes = files.sumOf { f -> f.sizeBytes }, djiSource = "cleanup",
-            progressMap = emptyMap(), completed = 0, failed = 0, skipped = 0, rejected = 0, relocated = 0, deleted = 0, notice = null)
+        it.copy(djiFiles = files, djiSource = "cleanup", libraryRan = false)
     }
 
     /** After a free-up-space run: drop deleted files so the list (and a retry) only has what's left. */
@@ -533,28 +532,40 @@ class HomeViewModel(
     }
 
     /** Upload what failed or was cancelled in the last run (same source, same delete rules). */
-    fun retryFailed() = startUpload(_state.value.files.filter {
-        _state.value.progressMap[it.key]?.status in setOf(UploadStatus.ERROR, UploadStatus.CANCELLED)
-    })
+    fun retryFailed() {
+        val pool = _state.value.runFiles.ifEmpty { _state.value.files }
+        val failed = pool.filter {
+            _state.value.progressMap[it.key]?.status in setOf(UploadStatus.ERROR, UploadStatus.CANCELLED)
+        }
+        startUpload(failed, isCleanup = _state.value.runIsCleanup)
+    }
 
-    fun startUpload(only: List<DjiFile>? = null) {
+    fun startCameraUpload() = startUpload(_state.value.cameraFilteredFiles, isCleanup = false)
+
+    fun startUpload(only: List<DjiFile>? = null, isCleanup: Boolean = _state.value.source == Source.CLEANUP) {
         if (_state.value.uploadRunning) return
         val files = (only ?: _state.value.files).sortedBy { it.sizeBytes }
         if (files.isEmpty()) return
         val cred = credentialStore.getActiveCredential() ?: return
         val cfg = credentialStore.loadConfig()
         val fromCamera = files.any { it.cameraPath != null }
+        val cleanupRun = !fromCamera && isCleanup
         viewModelScope.launch {
             batchCancelled = false
-            _state.value = _state.value.copy(uploadRunning = true, cancelling = false, wasCancelled = false, progressMap = emptyMap(),
+            _state.value = _state.value.copy(
+                uploadRunning = true, cancelling = false, wasCancelled = false, progressMap = emptyMap(),
+                runFiles = files, runIsCleanup = cleanupRun,
+                libraryRan = if (fromCamera) _state.value.libraryRan else true,
+                cameraRan = if (fromCamera) true else _state.value.cameraRan,
                 totalFiles = files.size, totalBytes = files.sumOf { it.sizeBytes },
-                completed = 0, failed = 0, skipped = 0, rejected = 0, relocated = 0, deleted = 0, notice = null)
+                completed = 0, failed = 0, skipped = 0, rejected = 0, relocated = 0, deleted = 0, notice = null,
+            )
             UploadService.start(context)
             try {
                 when {
                     fromCamera && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> uploadFromCamera(files, cfg, cred)
                     // Free up space always deletes what made it (never on a name-only match; see UploadManager).
-                    _state.value.source == Source.CLEANUP -> finishCleanup(runUploads(files, cfg, cred, deleteAfter = true))
+                    cleanupRun -> finishCleanup(runUploads(files, cfg, cred, deleteAfter = true))
                     else -> runUploads(files, cfg, cred).values.count { it.staleKey != null }
                         .takeIf { it > 0 }?.let { notice(staleCopiesNote(it)) }
                 }
@@ -663,6 +674,18 @@ class HomeViewModel(
         finishStagedUpload(link, staged, cfg, cred)
     }
 
+    fun disconnectCamera() {
+        cameraLink?.disconnect()
+        if (!_state.value.uploadRunning) {
+            _state.update { it.copy(cameraFiles = emptyList(), cameraRan = false) }
+        }
+    }
+
+    fun setCameraStream(stream: Boolean) {
+        if (_state.value.uploadRunning) return
+        credentialStore.saveConfig(credentialStore.loadConfig().copy(cameraStream = stream))
+    }
+
     /**
      * The manifest's u32 size of a video over 4 GB can wrap (8 GB lists as 4 GB less), which would download
      * a truncated clip: confirm each video's size with the camera's HTTP server before transferring.
@@ -678,7 +701,7 @@ class HomeViewModel(
         }
         notice(null)
         val byKey = out.associateBy { it.key }
-        _state.update { st -> st.copy(djiFiles = st.djiFiles.map { byKey[it.key] ?: it }) }
+        _state.update { st -> st.copy(cameraFiles = st.cameraFiles.map { byKey[it.key] ?: it }) }
         out
     }
 
@@ -688,6 +711,7 @@ class HomeViewModel(
         link.disconnect()
         notice("Downloaded ${staged.size} files. Waiting for internet…")
         if (!awaitInternet()) {
+            _state.update { it.copy(cameraRan = false) }
             notice("No internet after leaving the camera's WiFi. Downloaded files are kept — tap Upload when online.")
             return
         }
@@ -698,8 +722,8 @@ class HomeViewModel(
         val done = staged.filter { result[it.key]?.status in setOf(UploadStatus.COMPLETED, UploadStatus.SKIPPED, UploadStatus.REJECTED) }
         stager().clean(done)
         refreshStaged()
-        val left = _state.value.djiFiles.filter { f -> done.none { it.key == f.key } }
-        _state.update { it.copy(djiFiles = left, totalBytes = left.sumOf { f -> f.sizeBytes }) }
+        val left = _state.value.cameraFiles.filter { f -> done.none { it.key == f.key } }
+        _state.update { it.copy(cameraFiles = left) }
         if (left.isNotEmpty()) notice("${left.size} files not uploaded yet; downloaded copies are kept for a retry.")
     }
 
@@ -724,7 +748,8 @@ class HomeViewModel(
             _state.update { st ->
                 st.copy(
                     // Still on the camera, just without a local copy: uploading again downloads them.
-                    djiFiles = st.djiFiles.map { f -> if (f.file != null) f.copy(file = null, thumbUri = null) else f },
+                    cameraFiles = st.cameraFiles.map { f -> if (f.file != null) f.copy(file = null, thumbUri = null) else f },
+                    cameraRan = false,
                     stagedCount = 0,
                     stagedBytes = 0,
                     notice = if (freed > 0) "Freed ${formatSize(freed)}. The files are still on the camera." else "No downloaded camera copies to clear.",
@@ -741,6 +766,7 @@ class HomeViewModel(
         val need = stager.bytesNeeded(files)
         val free = StatFs(dir.path).availableBytes
         if (need > free - FREE_SPACE_MARGIN) {
+            _state.update { it.copy(cameraRan = false) }
             notice("Not enough space on the phone: need ${formatSize(need)}, ${formatSize(free)} free. Pick fewer files, clear the downloaded copies below, or use stream mode.")
             return@withContext null
         }
@@ -772,7 +798,7 @@ class HomeViewModel(
         }
         // Remember the local copies so a failed or cancelled upload can be retried without the camera.
         val stagedKeys = staged.associateBy { it.key }
-        _state.update { st -> st.copy(djiFiles = st.djiFiles.map { stagedKeys[it.key] ?: it }) }
+        _state.update { st -> st.copy(cameraFiles = st.cameraFiles.map { stagedKeys[it.key] ?: it }) }
         refreshStaged()
         staged
     }

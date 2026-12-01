@@ -63,6 +63,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="gpic" android:host="library" />
+                <data android:scheme="gpic" android:host="camera" />
+                <data android:scheme="gpic" android:host="activity" />
+            </intent-filter>
+
             <!-- Handle USB device attached - DJI Action 4 presents as MTP -->
             <intent-filter>
                 <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />

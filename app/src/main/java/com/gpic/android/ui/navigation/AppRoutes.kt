@@ -1,0 +1,33 @@
+package com.gpic.android.ui.navigation
+
+/**
+ * Canonical route names and deep-link URIs for GPic's single-NavHost navigation graph.
+ * Pure Kotlin so route/deep-link mapping can be unit-tested on the JVM.
+ */
+object AppRoutes {
+    const val SHELL = "shell"
+    const val LIBRARY = "library"
+    const val CAMERA = "camera"
+    const val ACTIVITY = "activity"
+    const val SETTINGS = "settings"
+
+    const val AUTH = "auth"
+    const val ALBUMS = "albums"
+    const val EDITOR = "editor"
+
+    const val DEEP_LINK_LIBRARY = "gpic://library"
+    const val DEEP_LINK_CAMERA = "gpic://camera"
+    const val DEEP_LINK_ACTIVITY = "gpic://activity"
+
+    val shellTabs: List<String> = listOf(LIBRARY, CAMERA, ACTIVITY, SETTINGS)
+
+    fun isShellTab(route: String?): Boolean = route in shellTabs
+
+    /** Maps an incoming `gpic://` deep-link URI string to its shell destination route, or null. */
+    fun routeForDeepLink(uri: String?): String? = when (uri) {
+        DEEP_LINK_LIBRARY -> LIBRARY
+        DEEP_LINK_CAMERA -> CAMERA
+        DEEP_LINK_ACTIVITY -> ACTIVITY
+        else -> null
+    }
+}
