@@ -1,172 +1,238 @@
-# GPic
+<p align="center">
+  <img src="docs/images/gpic-icon.svg" alt="GPic Android" width="128" height="128">
+</p>
 
-Android app that uploads photos and videos to Google Photos — from a DJI Action 4 over USB-C, any other USB storage, or the phone itself. Companion to [gpic-desktop](https://github.com/debakarr/gpic-desktop) (the Python version). The upload protocol is a port of [gotohp](https://github.com/xob0t/gotohp) by [xob0t](https://github.com/xob0t), who did the reverse engineering work on the internal Google Photos mobile API.
+<h1 align="center">GPic Android</h1>
+
+<p align="center">
+  <b>Back up DJI Action 4 &amp; phone media to Google Photos — fast, resumable, and GPS-intact.</b><br>
+  A Material 3 Jetpack Compose Android uploader and on-device video editor backed by the shared <code>gpic-core</code> protocol contract.
+</p>
+
+<p align="center">
+  <img alt="Kotlin 2.3" src="https://img.shields.io/badge/Kotlin-2.3-7f52ff?style=flat-square&logo=kotlin&logoColor=white">
+  <img alt="Jetpack Compose + Material3" src="https://img.shields.io/badge/UI-Jetpack%20Compose%20%7C%20Material3-4285f4?style=flat-square&logo=jetpackcompose&logoColor=white">
+  <img alt="Android 8+" src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-34a853?style=flat-square&logo=android&logoColor=white">
+  <img alt="Media3 1.10" src="https://img.shields.io/badge/Video-Media3%201.10-0e9f9a?style=flat-square">
+  <img alt="Protocol" src="https://img.shields.io/badge/protocol-gpic--core%40core--v1-4f46e5?style=flat-square">
+  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green?style=flat-square">
+</p>
+
+<p align="center">
+  <a href="#features">Features</a> ·
+  <a href="#everything-in-the-box">Everything in the box</a> ·
+  <a href="#under-the-hood">Under the hood</a> ·
+  <a href="#get-started">Get started</a> ·
+  <a href="#downloads">Downloads</a> ·
+  <a href="#documentation">Documentation</a> ·
+  <a href="https://github.com/debakarr/gpic-desktop">Desktop CLI</a>
+</p>
+
+<p align="center">
+  <img src="docs/images/hero-library.svg" alt="GPic Android v2.0.0 showing full-screen Media Viewer, date-grouped Library grid with pinned upload status bar and 4-tab navigation, and expandable upload progress sheet" width="100%">
+</p>
+
+<table>
+<tr>
+<td width="25%" valign="top">
+
+### Shared protocol
+Pinned to [`gpic-core@core-v1`](https://github.com/debakarr/gpic-core) with byte-for-byte synced protobuf schemas, canonical 9-code errors, and conformance fixtures shared with `gpic-desktop`.
+
+</td>
+<td width="25%" valign="top">
+
+### Preserves GPS originals
+Uses `ACCESS_MEDIA_LOCATION` and `setRequireOriginal` so Android never strips EXIF GPS coordinates, and flags older stripped copies for re-upload.
+
+</td>
+<td width="25%" valign="top">
+
+### Safe by default
+Strict `DeletePolicy` removes local or camera files only after verified commits, isolates every account's state, and enforces no-retry camera handle safety.
+
+</td>
+<td width="25%" valign="top">
+
+### Offline-first & fast
+256 MB Coil disk thumbnail cache, 100-hash dedup batches, 20-item commit batches, 256 KB streaming `Content-Range` resume, and AIMD rate pacing.
+
+</td>
+</tr>
+</table>
 
 ## Features
 
-- Pick any source through the system file picker: the whole `DCIM` folder off a DJI Action 4, any other USB drive or SD card, or individual photos and videos already on the phone (access is kept across restarts)
-- Concurrent uploads with automatic thread count, resume from last byte via `Content-Range`, SHA-1 dedup against files already in the library, retry with backoff
-- Smallest files upload first
-- Streams straight from the source, no temp copies
-- Per-file status with live percent, speed and time left while uploading (e.g. `Uploading • 2.4 MB/s • 1m 20s left`)
-- Live CPU / RAM / disk / network panel during uploads, with sparklines
-- Copy button on every failed file (plus long-press to select text, and copy-all) for debugging failures
-- Keeps photo locations: reads the original file (Android strips GPS from photos for apps without media-location access), and re-uploads photos an earlier version sent without their location
-- **Free up space**: back up a folder's photos and videos older than N days / weeks / months / years, then delete them from the phone (only once Google Photos has them)
-- File-type filter (Photos / RAW / Videos) for every source
-- **Album suggestions**: groups the photos GPic backed up by when they were taken, on the phone, and creates the album in Google Photos when you tap Create (one at a time, or tick several and create them all)
-- Thousands of new small files go fast: duplicate checks (100 per request) and commits (20 per request) are batched, so Google's per-account limits don't throttle the run, and the phone stays awake while uploading
-- Fast re-runs over big folders (a WhatsApp folder with thousands of images): one query per folder to scan, up to 8 "already backed up?" checks at once, and files confirmed on an earlier run are skipped without asking Google again; sticker folders are left out and files that aren't really media are never sent
-- **Video editor**: pick clips straight from Google Photos (cloud clips too) or the phone; **Quick edit** cuts the liveliest moments of several clips into a 15/30/60 s Action, Travel, Cinematic or Reel edit with fades and music; or trim (or keep several parts), speed, colour LUT (DJI D-Log M → Rec.709 for Osmo Action 4 clips, or any `.cube`), brightness / contrast / saturation, camera-sound volume, background music, crop to 16:9 / 9:16 / 1:1, resize, rotate; exports H.264 to `Movies/GPic` on the phone. Optional **Ask Claude**: describe the edit and Claude sets the controls, using your own Anthropic API key
+<table>
+<tr>
+<td width="50%" valign="top">
 
-## Privacy & Data
+### Date-grouped Library grid & multi-select
+<img src="docs/images/feature-grid.svg" alt="Date-grouped Library media grid with Today, Yesterday, and 28 Nov 2026 headers, video duration badges, RAW pills, and multi-select top and bottom action bars" width="100%">
+<br><sub>Browse phone, USB-C, and camera media grouped by date with cached thumbnails, video duration badges, Photos/RAW/Videos filters, multi-folder <code>Sources</code>, and batch Upload, Album, Retry, and Delete selection bars.</sub>
 
-- **No analytics, no crash reporting, no ads.** Dependencies are AndroidX (incl. Media3 for video editing), OkHttp, Gson, protobuf, Coil and Anthropic's Java SDK (used only by Ask Claude).
-- **Your photos go from your storage to Google, nowhere else.** Uploads talk only to Google endpoints: `android.googleapis.com/auth` (token exchange), `photos.googleapis.com` (uploads) and `photosdata-pa.googleapis.com` (library calls).
-- **Ask Claude (video editor, optional)** talks to `api.anthropic.com` only when you tap it, with your own API key (stored in `EncryptedSharedPreferences`). It sends the video's name, length, size and frame rate, the current edit settings, the LUT names, the music track's file name and your request. With "Let Claude see frames" ticked it also sends 12 small JPEG frames (512 px). The video file itself is never sent; editing and export happen on the phone.
-- **The Photos credential you paste** (`androidId`/`Email`/`Token`) is kept in `EncryptedSharedPreferences` on the device and sent only to Google. The short-lived bearer token lives in RAM and is refreshed as needed. Nothing is uploaded anywhere except Google Photos.
-- **Local state** is an upload-resume cache (`upload_cache.json`, 24h expiry) in the app cache dir, an upload history, a list of files confirmed in Google Photos (path, size, date and media key; 30 days, so re-runs can skip them), imported LUTs, and a media index (media key, capture time, GPS and local file link of what GPic backed up; used only for album suggestions, never sent anywhere), plus your picker selection and settings. App backups are off. Clearing app data wipes all of it.
-- **Album suggestions** are computed on the phone. Creating an album sends Google the album name and which of your photos go in it — nothing else. Album names are dates; GPic doesn't look up place names, which would send coordinates to a server.
-- **Permissions** used: `INTERNET`, `ACCESS_NETWORK_STATE`, foreground-service + notifications (to keep uploads alive in background), `READ_MEDIA_IMAGES`/`READ_MEDIA_VIDEO` + `ACCESS_MEDIA_LOCATION` (`READ_EXTERNAL_STORAGE` on Android 12 and older) so photos keep their location, USB host (to detect the camera), and Bluetooth + nearby WiFi for camera over WiFi.
-- The app cannot read your Photos login by itself (Android sandbox). That is why setup asks you to paste the auth string manually.
+</td>
+<td width="50%" valign="top">
 
-## Prerequisites
+### Pinned status bar & progress sheet
+<img src="docs/images/feature-progress.svg" alt="Pinned upload status bar and expandable progress bottom sheet with byte-weighted progress, per-file thumbnails, status counts, and grouped errors" width="100%">
+<br><sub>A persistent status bar stays pinned across Library, Camera, Activity, and Settings; tap to expand live byte-weighted progress, throughput, ETA, per-file thumbnails, grouped copyable errors, and one-tap Retry.</sub>
 
-- **JDK 21+**
-- **Android SDK** (compileSdk 37) — set `ANDROID_HOME` or let Android Studio manage it
-- **Something to upload from** — DJI Action 4 over USB-C, any USB storage or SD card, or photos already on the phone (USB OTG needed for external storage, Android 8.0+ / API 26+)
-- **Google Photos** installed and signed in on the phone
-- **The auth string** from your Google Photos session (same one desktop gpic uses)
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
 
-## Build Instructions
+### Full-screen media viewer
+<img src="docs/images/feature-viewer.svg" alt="Full-screen dark media viewer with HorizontalPager indicator, ExoPlayer video controls, and EXIF metadata and GPS info sheet" width="100%">
+<br><sub>Edge-to-edge dark viewer with <code>HorizontalPager</code> swiping, pinch-to-zoom, inline ExoPlayer playback, EXIF dimensions and GPS verification sheet, and direct Upload, Album, Share, and Delete actions.</sub>
 
-1. Clone the repo:
-   ```bash
-   git clone git@github.com:debakarr/gpic-android.git
-   cd gpic-android
-   ```
+</td>
+<td width="50%" valign="top">
 
-2. Point `local.properties` at your SDK (`make setup` creates a template; the file is git-ignored):
-   ```properties
-   sdk.dir=/path/to/android-sdk
-   # optional — only needed for signed release builds:
-   keystore.path=gpic.keystore
-   keystore.password=gpic123
-   keystore.alias=gpic
-   ```
+### DJI WiFi camera & multi-account targets
+<img src="docs/images/feature-camera-accounts.svg" alt="DJI Osmo Action 4 WiFi camera tab with verified post-upload delete confirmation alongside multi-account switcher and Upload to target picker" width="100%">
+<br><sub>Pair DJI Osmo Action 4 over BLE and socket-bound camera WiFi, resume staged copies, optionally delete verified shots from the camera SD card, and switch or fan out uploads across isolated accounts.</sub>
 
-3. Build the debug APK:
-   ```bash
-   ./gradlew assembleDebug
-   # Windows: gradlew.bat assembleDebug
-   ```
+</td>
+</tr>
+</table>
 
-4. The APK is written to:
-   ```
-   app/build/outputs/apk/debug/app-debug.apk
-   ```
+## Everything in the box
 
-### Per-architecture APKs
+<table>
+<tr>
+<td width="33%" valign="top">
 
-ABI splits are on, so one build also produces device-specific APKs in `app/build/outputs/apk/debug/`:
+#### Date-grouped Grid & Viewer
+4-tab navigation shell (`Library`, `Camera`, `Activity`, `Settings`) with a 256 MB Coil thumbnail pipeline, sticky date headers, multi-select actions, and full-screen swipe/zoom viewer.
 
-| APK | For |
-|---|---|
-| `app-arm64-v8a-debug.apk` | Modern phones (most devices) |
-| `app-armeabi-v7a-debug.apk` | Older 32-bit ARM devices |
-| `app-x86_64-debug.apk` | x86_64 emulators / Chromebooks |
-| `app-x86-debug.apk` | x86 emulators |
-| `app-universal-debug.apk` | Everything (largest) |
+</td>
+<td width="33%" valign="top">
 
-### Release build
+#### Multi-Account Targets & Isolation
+Store multiple `photos.native` accounts in `EncryptedSharedPreferences`, target one or several accounts per upload run (`Upload to`), and isolate resume caches, history, album indexes, and rate limits per account.
+
+</td>
+<td width="33%" valign="top">
+
+#### DJI WiFi & USB-C Camera Transfer
+Direct USB-C OTG / SAF folder access plus BLE-to-WiFi camera pairing (`CameraNet` socket binding keeps uploads on mobile/default internet), 64-bit size probing for > 4 GB videos, and verified camera SD cleanup.
+
+</td>
+</tr>
+<tr>
+<td width="33%" valign="top">
+
+#### Smart Albums & Free Up Space
+On-device date clustering suggests Google Photos albums with multi-select batch creation, while **Free up space** backs up media older than N days/weeks/months/years and deletes originals only after exact verification.
+
+</td>
+<td width="33%" valign="top">
+
+#### On-Device Video Editor (Media3 + Claude)
+CapCut/LightCut-style dark timeline editor with DJI D-Log M `.cube` LUTs, GPU transitions, beat-synced Quick edit, H.264 export to `Movies/GPic`, and optional **Ask Claude** AI edit planning using your own API key.
+
+</td>
+<td width="33%" valign="top">
+
+#### Companion Desktop CLI & TUI
+Shares the [`gpic-core@core-v1`](https://github.com/debakarr/gpic-core) protocol contract and auth string format with [`gpic-desktop`](https://github.com/debakarr/gpic-desktop) for macOS, Linux, and Windows scripting and interactive TUI uploads.
+
+</td>
+</tr>
+</table>
+
+## Under the hood
+
+- **Contract-driven protocol.** Protobuf schemas (`app/src/main/proto/*.proto`), canonical 9-code `CoreErrorCode` taxonomy, `DeletePolicy`, and conformance fixtures (`CoreConformanceTest`) are pinned via `core.version` to [`debakarr/gpic-core@core-v1`](https://github.com/debakarr/gpic-core) and verified by `scripts/check_core_sync.py`.
+- **Batched RPCs & resumable transfer.** Streams 256 KB chunks via `Content-Range` with 24-hour resume state, batches up to 100 SHA-1 duplicate checks and 20 commits per RPC, paces calls with AIMD + HTTP 429 `Retry-After` backoff, and keeps uploads alive via a foreground `UploadService` with wake and WiFi locks.
+- **Original GPS & media sniffing.** Checks magic bytes (`MediaSniff`) before hashing to reject fake media/stickers, reads unredacted originals via `OriginalMedia`, and refuses delete-after if location metadata could have been stripped.
+- **Stack.** Kotlin 2.3.0, Jetpack Compose + Material 3 (BOM 2026.06.01), Navigation Compose 2.9, Room + KSP, Coil, OkHttp, Protobuf Java, Media3 1.10.1 (`Transformer`, `ExoPlayer`, GLSL effects), `EncryptedSharedPreferences`, and optional `anthropic-java`.
+
+## Get started
+
+Requires **JDK 21** and **Android SDK 37** (`platforms;android-37.0`, `build-tools;37.0.0`, `platform-tools`).
+
+### Build & verify from source
 
 ```bash
-make keystore   # once: local self-signed key (git-ignored)
-./gradlew versionApks
+git clone https://github.com/debakarr/gpic-android.git
+cd gpic-android
+
+# Point local.properties at your Android SDK (git-ignored)
+export ANDROID_HOME=$HOME/android-sdk
+printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+
+# Build debug APKs (all 5 ABIs)
+make debug
+
+# Run JVM unit tests (including CoreConformanceTest & osmosis fixtures)
+./gradlew testDebugUnitTest
+
+# Verify byte-for-byte sync against gpic-core@core-v1
+python3 scripts/check_core_sync.py
 ```
 
-Signed, versioned APKs land in `app/build/outputs/apk/versioned/` (`GPic-<version>-<abi>.apk`). Without `keystore.*` set the release build is unsigned — use Android Studio's Generate Signed Bundle/APK wizard instead.
-
-## Install
+For signed release APKs:
 
 ```bash
-adb install app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
+make keystore          # creates git-ignored local signing key
+./gradlew versionApks  # outputs app/build/outputs/apk/versioned/GPic-2.0.0-*.apk
 ```
 
-## Getting the auth string
+### Capture the `photos.native` auth string
 
-On your PC with the phone on adb, capture the Photos line. It **must** contain `photos.native` — a `userinfo.profile` line fails every call with 403:
+On a PC with your phone connected over `adb` (Google Photos installed and signed in):
 
 ```bash
-# Linux / Mac
+make auth-log
+# equivalent to:
 adb logcat -c
 adb logcat | grep -i "photos.native"
-# Windows (PowerShell)
-adb logcat -c
-adb logcat | Select-String "photos.native"
-# ...or shortcut:
-make auth-log
 ```
 
-Open Google Photos on the phone, copy the FULL line from `androidId=` to the end.
+Open Google Photos on the phone and copy the full `androidId=...&Email=...&Token=...&service=...photos.native` line (a `userinfo.profile` line fails with HTTP 403 and is rejected at save time). In GPic, open the **Account** sheet → **Add account**, paste the full line, and tap **Save**.
 
-In the app: **Home → Link** (or the Auth screen) → paste → Save. It shows the detected `service=` and warns if it is not a Photos scope. Multiple accounts can be stored; one is active at a time.
+## Downloads
 
-You can also copy `~/.config/gpic/config.json` off a desktop that already runs gpic and paste the `auth_string` value.
+Prebuilt signed APKs for every ABI are attached to each [GitHub Release](https://github.com/debakarr/gpic-android/releases):
 
-## Using the app
+| APK | Architecture / Target |
+|-----|-----------------------|
+| `GPic-2.0.0-arm64-v8a.apk` | Modern 64-bit ARM phones (recommended for most devices) |
+| `GPic-2.0.0-armeabi-v7a.apk` | Older 32-bit ARM devices |
+| `GPic-2.0.0-x86_64.apk` | 64-bit x86 emulators & Chromebooks |
+| `GPic-2.0.0-x86.apk` | 32-bit x86 emulators |
+| `GPic-2.0.0-universal.apk` | All ABIs bundled in one APK |
 
-1. Connect the source — plug the Action 4 or a USB drive in over USB-C, or skip this for photos already on the phone. The home card shows a detected USB device if there is one.
-2. `Choose folder` for a whole folder (recursive — `DCIM` or anything else) or `Choose files` for specific shots.
-3. Check the list (`X photos · Y videos · ZZ MB/GB`), then hit Upload.
-4. Each file card shows live percent, speed and time left. Interrupted uploads resume.
-5. `Already in library` means the SHA-1 matched and the file was skipped. `Force re-upload` and `Delete after upload` are in Settings.
+Install directly via `adb`:
 
-## Video editor
+```bash
+adb install -r GPic-2.0.0-arm64-v8a.apk
+```
 
-Film icon at the top of the home screen. Pick one or more clips **From Google Photos** (its own picker, so clips that are only in the cloud work too; GPic copies them into its private storage for editing) or **From this phone**, then:
+## Security and privacy
 
-- **Quick edit** (LightCut-style): choose a style (Action: 1.5 s cuts and punchy colour; Travel: 3 s moments with fades; Cinematic: 4.5 s shots, 16:9, muted colour; Reel: vertical 9:16, 2 s cuts) and a length (15/30/60 s). GPic scores every clip for motion and colour on the phone, keeps the liveliest moments, and applies the style's look, crop, fades and audio mix. Add music under Audio. It doesn't beat-sync, add titles or stabilise.
+- **No telemetry, analytics, or ads.** Uploads communicate exclusively with Google Photos endpoints (`android.googleapis.com/auth`, `photos.googleapis.com`, `photosdata-pa.googleapis.com`).
+- **Encrypted credential storage.** Pasted master-token strings (`androidId`/`Email`/`Token`) are stored on-device in `EncryptedSharedPreferences`; short-lived bearer tokens stay in memory only, and app cloud backup is disabled.
+- **Per-account state isolation.** Upload history, 24-hour resume caches, 30-day checked caches, album indexes, and rate-limit pacers are stored in per-account directories so switching or removing an account never leaks state across accounts.
+- **Original GPS preservation.** Requests `ACCESS_MEDIA_LOCATION` to upload unredacted originals and blocks post-upload deletion whenever a file could have lost EXIF location data.
+- **Optional Ask Claude.** Talks to `api.anthropic.com` only when explicitly invoked in the video editor using your own Anthropic API key (stored in `EncryptedSharedPreferences`). Full videos never leave the phone.
+- **Unofficial API notice.** Uses the reverse-engineered internal Google Photos mobile API rather than the official Library API. Google may change or restrict it at any time; use at your own risk.
 
-- **Trim** with the slider; Claude can keep several parts (tap a part to drop it). The preview plays the cut, speed, colour and camera volume; music is only in the export.
-- **Colour LUT**: for Osmo Action 4 footage shot in D-Log M, get DJI's free *D-Log M to Rec.709* LUT from [DJI's Action 4 download page](https://www.dji.com/osmo-action-4/downloads) and tap *Add DJI LUT*. GPic doesn't bundle it (it's DJI's file); once added it's the default, and a DJI clip that looks flat opens with it on. Until then GPic's own approximate "Flat → vivid" look stands in. Any other 3D `.cube` LUT can be added too.
-- **Export** writes an H.264/AAC MP4 to `Movies/GPic`; *Back up* puts it in the Phone list for upload. HDR clips are tone-mapped to SDR. Old phones may not decode 4K or 10-bit HEVC (the Action 4's high-quality modes); the error says so.
-- **Ask Claude**: add an Anthropic API key (console.anthropic.com), describe the edit, and Claude (`claude-opus-5-5`) fills in the controls and says what it changed. Nothing is exported until you tap Export. If Anthropic's safety filter declines a request, the API retries it on a fallback model (`fallbacks: "default"`).
+## Documentation
 
-## Status meanings
+- [`debakarr/gpic-desktop`](https://github.com/debakarr/gpic-desktop): Companion Python CLI and Textual TUI
+- [`debakarr/gpic-core`](https://github.com/debakarr/gpic-core): Canonical protobuf schemas, protocol specification, and conformance fixtures (`core-v1`)
+- [Shared Core Architecture ADR](https://github.com/debakarr/gpic-desktop/blob/master/docs/architecture/0001-shared-core-strategy.md): Contract-only sharing strategy and CI sync gates
+- [Auth Linking Research](docs/AUTH_LINKING_RESEARCH.md): Why silent Photos linking is blocked on Android and the CredentialManager plan
+- [Developer & AI Context (`AGENTS.md`)](AGENTS.md): Architecture notes, build recipes, video editor internals, and testing guide
 
-| Status | Meaning |
-|---|---|
-| Queued | Waiting for a free check or upload slot |
-| Preparing | Opening the file on the camera |
-| Hashing | Computing SHA-1 for the duplicate check |
-| Checking | Asking Google if the file is already in the library |
-| Uploading | Sending bytes (percent + speed + time left) |
-| Resuming | Continuing an interrupted upload from X% |
-| Finalizing | Server is committing the file to the library |
-| Done | Uploaded and committed |
-| Already backed up | Hash matched, skipped (or confirmed on an earlier run and unchanged since) |
-| Not accepted by Google Photos | Google refused the file (WhatsApp stickers), or it isn't really a photo/video (contents don't match the extension). Not retried or sent again |
-| Failed | Copy icon on the row copies the full error for debugging |
+## Credits
 
-## How uploading works
-
-Same endpoints as desktop `gpic`/`gotohp` with Pixel spoofing: master token → bearer at `android.googleapis.com/auth`, upload ID from `photos.googleapis.com/data/upload/...`, duplicate check via `HashCheck`, commit via `photosdata-pa` protobufs. 4xx errors (except 429) fail fast with an `[endpoint]` tag (`getUploadToken` / `hashCheck` / `commitUpload` / PUT) so a failure says where it happened. Replies are gunzipped before proto parsing; if the duplicate check itself comes back garbled the file uploads anyway (dedup is best-effort).
-
-Photos and videos supported: `.avif .bmp .gif .heic .heif .ico .jpg .jpeg .png .tif .tiff .webp` · `.cr2 .cr3 .nef .arw .orf .raf .rw2 .pef .sr2 .dng` · `.3gp .3g2 .asf .avi .divx .m2t .m2ts .m4v .mkv .mmv .mod .mov .mp4 .mpg .mpeg .mts .tod .wmv .ts`
-
-## Troubleshooting
-
-- **`UNREGISTERED_ON_API_CONSOLE` (HTTP 400 at auth):** no OAuth client or SHA-1 setup needed on your side — the app reuses the Photos app registration. Re-copy the FULL logcat line *with* `service=...`, reopen Photos once, paste again. Strings missing `androidId`/`Email`/`Token` are rejected at save time.
-- **403 after hashing (Checking/Uploading/Finalizing):** the token works but the scope is wrong — the pasted `service=` is almost always `userinfo.profile` (a login line) instead of `photos.native`. Re-capture with the filter above; the error shows the detected `service=` so you can confirm.
-- **`Protocol message tag had invalid wire type` at Checking:** fixed in v1.3.5+. Update the app.
-- **Stuck at Preparing:** fixed in v1.3.0+ (direct streaming, no temp copy). A stuck file now fails with the reason instead (e.g. permission lost → re-pick the folder/files).
-- **CPU always 0%:** fixed in v1.3.0+ (fallback where `/proc/stat` is blocked).
-
-## Disclaimer
-
-This uses the unofficial internal Google Photos mobile API, not the official Library API. Google can change or block it at any time, and spoofed unlimited uploads are against Google's ToS. Use at your own risk.
+Built on the protocol reverse-engineering work of [gotohp](https://github.com/xob0t/gotohp) and [google_photos_mobile_client](https://github.com/xob0t/google_photos_mobile_client) by [xob0t](https://github.com/xob0t), with DJI WiFi camera protocol primitives adapted from [osmosis](https://github.com/KonradIT/osmosis) (MIT, see [NOTICE.md](NOTICE.md)).
 
 ## License
 
-MIT — same as desktop [gpic-desktop](https://github.com/debakarr/gpic-desktop).
+MIT © 2026 Debakar Roy

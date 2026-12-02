@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" width="800" height="520" role="img" aria-label="Full-Screen Dark Media Viewer with Video Controls and EXIF Info Sheet">
+  <defs>
+    <linearGradient id="bg-v" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#090D12"/>
+      <stop offset="100%" stop-color="#101822"/>
+    </linearGradient>
+    <linearGradient id="alpine" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1E1B4B"/>
+      <stop offset="40%" stop-color="#3B82F6"/>
+      <stop offset="72%" stop-color="#F472B6"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+    <linearGradient id="canyon" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7C2D12"/>
+      <stop offset="55%" stop-color="#EA580C"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+    <clipPath id="vl"><rect x="44" y="34" width="332" height="456" rx="24"/></clipPath>
+    <clipPath id="vr"><rect x="424" y="34" width="332" height="456" rx="24"/></clipPath>
+  </defs>
+
+  <rect width="800" height="520" rx="16" fill="url(#bg-v)" stroke="#24303D" stroke-width="1.5"/>
+
+  <!-- ==================== LEFT PHONE: FULL-SCREEN PAGER + VIDEO ==================== -->
+  <rect x="38" y="28" width="344" height="468" rx="28" fill="#131920" stroke="#313D4B" stroke-width="1.8"/>
+  <g clip-path="url(#vl)">
+    <rect x="44" y="34" width="332" height="456" fill="#050709"/>
+    <!-- Media Canvas -->
+    <rect x="44" y="96" width="332" height="296" fill="url(#alpine)"/>
+    <circle cx="272" cy="184" r="24" fill="#FDE68A" opacity="0.92"/>
+    <path d="M44 316 L124 222 L192 284 L264 208 L376 302 L376 392 L44 392 Z" fill="#0F172A" opacity="0.88"/>
+    <path d="M44 344 L118 286 L186 326 L284 264 L376 334 L376 392 L44 392 Z" fill="#070B12"/>
+
+    <!-- Top Scrim Overlay -->
+    <rect x="44" y="34" width="332" height="62" fill="#050709" fill-opacity="0.82"/>
+    <text x="64" y="70" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="14" font-weight="600">✕</text>
+    <text x="90" y="64" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700">DJI_20261201_0042.MP4</text>
+    <text x="90" y="79" fill="#9AA0A6" font-family="Inter, system-ui, sans-serif" font-size="10">12 / 148 · Pinch to zoom · Swipe</text>
+    <rect x="312" y="54" width="50" height="20" rx="10" fill="#143B23"/>
+    <text x="337" y="67.5" fill="#A8DAB5" font-family="Inter, system-ui, sans-serif" font-size="9" font-weight="700" text-anchor="middle">4K60</text>
+
+    <!-- Center Play/Pause + Mute pill -->
+    <circle cx="210" cy="242" r="26" fill="#0F1419" fill-opacity="0.72" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.2"/>
+    <polygon points="203,231 223,242 203,253" fill="#FFFFFF"/>
+
+    <!-- Video Scrubber + Mute -->
+    <rect x="44" y="362" width="332" height="44" fill="#050709" fill-opacity="0.72"/>
+    <text x="62" y="388" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="10">0:18</text>
+    <rect x="94" y="383" width="184" height="4" rx="2" fill="#FFFFFF" fill-opacity="0.28"/>
+    <rect x="94" y="383" width="68" height="4" rx="2" fill="#4285F4"/>
+    <circle cx="162" cy="385" r="5.5" fill="#4285F4"/>
+    <text x="288" y="388" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="10">1:24</text>
+    <rect x="322" y="373" width="38" height="20" rx="10" fill="#1A2128"/>
+    <text x="341" y="386.5" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="9" text-anchor="middle">Sound</text>
+
+    <!-- HorizontalPager indicator dots -->
+    <circle cx="192" cy="418" r="3" fill="#5F6368"/>
+    <circle cx="204" cy="418" r="3.5" fill="#4285F4"/>
+    <circle cx="216" cy="418" r="3" fill="#5F6368"/>
+    <circle cx="228" cy="418" r="3" fill="#5F6368"/>
+
+    <!-- Bottom Viewer Action Bar -->
+    <rect x="44" y="430" width="332" height="60" fill="#0F1419"/>
+    <line x1="44" y1="430" x2="376" y2="430" stroke="#24303D" stroke-width="1"/>
+    <g font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" text-anchor="middle">
+      <rect x="58" y="444" width="60" height="30" rx="15" fill="#1B3A6B"/>
+      <text x="88" y="463" fill="#D2E3FC">Upload</text>
+      <text x="150" y="463" fill="#CBD5E1">Album</text>
+      <text x="206" y="463" fill="#CBD5E1">Share</text>
+      <text x="260" y="463" fill="#CBD5E1">Info</text>
+      <text x="324" y="463" fill="#F28B82">Delete</text>
+    </g>
+  </g>
+
+  <!-- ==================== RIGHT PHONE: INFO BOTTOM SHEET ==================== -->
+  <rect x="418" y="28" width="344" height="468" rx="28" fill="#131920" stroke="#313D4B" stroke-width="1.8"/>
+  <g clip-path="url(#vr)">
+    <rect x="424" y="34" width="332" height="456" fill="#050709"/>
+    <!-- Top photo preview visible behind sheet -->
+    <rect x="424" y="34" width="332" height="148" fill="url(#canyon)"/>
+    <path d="M424 140 L512 94 L604 128 L756 84 L756 182 L424 182 Z" fill="#1E1410" opacity="0.72"/>
+    <rect x="424" y="34" width="332" height="148" fill="#050709" fill-opacity="0.35"/>
+
+    <!-- Info Modal Bottom Sheet -->
+    <path d="M424 176 Q424 156 444 156 L736 156 Q756 156 756 176 L756 490 L424 490 Z" fill="#1A2128"/>
+    <rect x="568" y="166" width="44" height="4" rx="2" fill="#5F6368"/>
+
+    <text x="444" y="196" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="14.5" font-weight="700">IMG_20261201_1420.JPG</text>
+    <text x="444" y="213" fill="#9AA0A6" font-family="Inter, system-ui, sans-serif" font-size="10">DCIM/100MEDIA · Photo</text>
+
+    <!-- Backup Status Pill -->
+    <rect x="444" y="226" width="292" height="40" rx="10" fill="#143B23"/>
+    <text x="458" y="244" fill="#A8DAB5" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700">✓ Backed up to Google Photos</text>
+    <text x="458" y="259" fill="#81C995" font-family="Inter, system-ui, sans-serif" font-size="9.5">Account: alex@example.com · Verified SHA-1</text>
+
+    <!-- Metadata rows -->
+    <g font-family="Inter, system-ui, sans-serif">
+      <line x1="444" y1="280" x2="736" y2="280" stroke="#2B3642" stroke-width="1"/>
+      <text x="444" y="300" fill="#9AA0A6" font-size="10">Dimensions &amp; Size</text>
+      <text x="736" y="300" fill="#E8EAED" font-size="10.5" font-weight="600" text-anchor="end">4000 × 3000 · 4.6 MB</text>
+
+      <line x1="444" y1="314" x2="736" y2="314" stroke="#2B3642" stroke-width="1"/>
+      <text x="444" y="334" fill="#9AA0A6" font-size="10">Captured</text>
+      <text x="736" y="334" fill="#E8EAED" font-size="10.5" font-weight="600" text-anchor="end">1 Dec 2026 · 14:20</text>
+
+      <line x1="444" y1="348" x2="736" y2="348" stroke="#2B3642" stroke-width="1"/>
+      <text x="444" y="368" fill="#9AA0A6" font-size="10">Camera</text>
+      <text x="736" y="368" fill="#E8EAED" font-size="10.5" font-weight="600" text-anchor="end">DJI Osmo Action 4</text>
+
+      <line x1="444" y1="382" x2="736" y2="382" stroke="#2B3642" stroke-width="1"/>
+      <text x="444" y="402" fill="#9AA0A6" font-size="10">EXIF GPS</text>
+      <text x="736" y="402" fill="#8AB4F8" font-size="10.5" font-weight="600" text-anchor="end">46.5197° N, 7.9821° E</text>
+      <text x="736" y="416" fill="#81C995" font-size="9" text-anchor="end">Original GPS preserved (ACCESS_MEDIA_LOCATION)</text>
+    </g>
+
+    <!-- Bottom sheet buttons -->
+    <rect x="444" y="438" width="138" height="34" rx="17" fill="#2A323A"/>
+    <text x="513" y="459" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="600" text-anchor="middle">Add to album</text>
+    <rect x="592" y="438" width="144" height="34" rx="17" fill="#1B3A6B"/>
+    <text x="664" y="459" fill="#D2E3FC" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="600" text-anchor="middle">Copy media key</text>
+  </g>
+</svg>

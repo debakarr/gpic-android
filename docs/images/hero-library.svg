@@ -1,0 +1,326 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 640" width="1200" height="640" role="img" aria-label="GPic Android v2.0.0 showcase: Full-screen Media Viewer, Date-grouped Library Grid with Pinned Upload Status Bar, and Expandable Progress Sheet">
+  <defs>
+    <linearGradient id="canvas-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#090D12"/>
+      <stop offset="50%" stop-color="#0E1520"/>
+      <stop offset="100%" stop-color="#09161A"/>
+    </linearGradient>
+    <radialGradient id="glow-l" cx="22%" cy="32%" r="42%">
+      <stop offset="0%" stop-color="#2B2E83" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#2B2E83" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow-r" cx="80%" cy="68%" r="42%">
+      <stop offset="0%" stop-color="#0E9F9A" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#0E9F9A" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bezel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3A4654"/>
+      <stop offset="100%" stop-color="#1E2630"/>
+    </linearGradient>
+    <filter id="shadow" x="-12%" y="-8%" width="124%" height="120%">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#000000" flood-opacity="0.58"/>
+    </filter>
+    <!-- Photo tile gradients -->
+    <linearGradient id="sky1" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1D4ED8"/>
+      <stop offset="60%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#FDBA74"/>
+    </linearGradient>
+    <linearGradient id="sky2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#312E81"/>
+      <stop offset="55%" stop-color="#9333EA"/>
+      <stop offset="100%" stop-color="#F97316"/>
+    </linearGradient>
+    <linearGradient id="sky3" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#065F46"/>
+      <stop offset="55%" stop-color="#0D9488"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="sky4" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="55%" stop-color="#1E3A5F"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+    <linearGradient id="sky5" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#7C2D12"/>
+      <stop offset="55%" stop-color="#EA580C"/>
+      <stop offset="100%" stop-color="#FDE047"/>
+    </linearGradient>
+    <linearGradient id="sky6" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+    <linearGradient id="viewer-photo" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1E1B4B"/>
+      <stop offset="38%" stop-color="#4338CA"/>
+      <stop offset="68%" stop-color="#EC4899"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+    <clipPath id="phone-left-clip"><rect x="64" y="68" width="292" height="520" rx="26"/></clipPath>
+    <clipPath id="phone-mid-clip"><rect x="434" y="34" width="332" height="572" rx="30"/></clipPath>
+    <clipPath id="phone-right-clip"><rect x="844" y="68" width="292" height="520" rx="26"/></clipPath>
+  </defs>
+
+  <!-- Showcase Backdrop -->
+  <rect width="1200" height="640" rx="18" fill="url(#canvas-bg)"/>
+  <rect width="1200" height="640" rx="18" fill="url(#glow-l)"/>
+  <rect width="1200" height="640" rx="18" fill="url(#glow-r)"/>
+  <rect x="1" y="1" width="1198" height="638" rx="17" fill="none" stroke="#253140" stroke-width="1.5"/>
+
+  <!-- ==================== LEFT PHONE: FULL-SCREEN VIEWER ==================== -->
+  <g filter="url(#shadow)">
+    <rect x="56" y="60" width="308" height="536" rx="32" fill="#131920" stroke="url(#bezel)" stroke-width="2"/>
+    <g clip-path="url(#phone-left-clip)">
+      <rect x="64" y="68" width="292" height="520" fill="#050709"/>
+      <!-- Edge-to-edge sunset alpine photo -->
+      <rect x="64" y="138" width="292" height="360" fill="url(#viewer-photo)"/>
+      <circle cx="256" cy="244" r="28" fill="#FDE68A" opacity="0.9"/>
+      <path d="M64 388 L138 290 L198 354 L262 276 L356 372 L356 498 L64 498 Z" fill="#0F172A" opacity="0.88"/>
+      <path d="M64 422 L126 356 L190 404 L276 336 L356 410 L356 498 L64 498 Z" fill="#090D16"/>
+      <ellipse cx="210" cy="462" rx="115" ry="12" fill="#F59E0B" opacity="0.22"/>
+
+      <!-- Status bar -->
+      <text x="82" y="88" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600">9:41</text>
+      <circle cx="210" cy="84" r="5" fill="#050709" stroke="#26303B" stroke-width="1"/>
+      <rect x="318" y="80" width="18" height="8" rx="2" fill="none" stroke="#E8EAED" stroke-width="1"/>
+      <rect x="320" y="82" width="13" height="4" rx="1" fill="#E8EAED"/>
+
+      <!-- Viewer top bar -->
+      <rect x="64" y="96" width="292" height="44" fill="#050709" fill-opacity="0.72"/>
+      <text x="82" y="123" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="15" font-weight="600">✕</text>
+      <text x="108" y="117" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="600">DJI_20261201_0042.MP4</text>
+      <text x="108" y="131" fill="#9AA0A6" font-family="Inter, system-ui, sans-serif" font-size="9.5">12 / 148 · 4K60 · GPS</text>
+      <rect x="294" y="109" width="48" height="18" rx="9" fill="#143B23"/>
+      <text x="303" y="121" fill="#A8DAB5" font-family="Inter, system-ui, sans-serif" font-size="9" font-weight="600">Synced</text>
+
+      <!-- Video play center badge -->
+      <circle cx="210" cy="318" r="24" fill="#0F1419" fill-opacity="0.72" stroke="#E8EAED" stroke-opacity="0.4" stroke-width="1.2"/>
+      <polygon points="204,308 222,318 204,328" fill="#FFFFFF"/>
+
+      <!-- Video scrubber -->
+      <text x="80" y="486" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="9.5">0:18</text>
+      <rect x="108" y="481" width="198" height="3.5" rx="2" fill="#FFFFFF" fill-opacity="0.28"/>
+      <rect x="108" y="481" width="66" height="3.5" rx="2" fill="#4285F4"/>
+      <circle cx="174" cy="482.7" r="5" fill="#4285F4"/>
+      <text x="314" y="486" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="9.5">1:24</text>
+
+      <!-- Bottom action bar -->
+      <rect x="64" y="502" width="292" height="86" fill="#0F1419" fill-opacity="0.94"/>
+      <line x1="64" y1="502" x2="356" y2="502" stroke="#25303B" stroke-width="1"/>
+      <g font-family="Inter, system-ui, sans-serif" font-size="9.5" fill="#D2E3FC" text-anchor="middle">
+        <rect x="80" y="516" width="52" height="28" rx="14" fill="#1B3A6B"/>
+        <text x="106" y="534" font-weight="600">Upload</text>
+        <text x="166" y="534" fill="#CBD5E1">Album</text>
+        <text x="220" y="534" fill="#CBD5E1">Share</text>
+        <text x="272" y="534" fill="#CBD5E1">Info</text>
+        <text x="322" y="534" fill="#F28B82">Delete</text>
+      </g>
+      <rect x="172" y="574" width="76" height="4" rx="2" fill="#5F6368"/>
+    </g>
+  </g>
+
+  <!-- ==================== RIGHT PHONE: PROGRESS SHEET ==================== -->
+  <g filter="url(#shadow)">
+    <rect x="836" y="60" width="308" height="536" rx="32" fill="#131920" stroke="url(#bezel)" stroke-width="2"/>
+    <g clip-path="url(#phone-right-clip)">
+      <rect x="844" y="68" width="292" height="520" fill="#0F1419"/>
+      <!-- Dimmed background -->
+      <rect x="844" y="68" width="292" height="86" fill="#0B1015"/>
+      <text x="862" y="88" fill="#9AA0A6" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600">9:41</text>
+      <circle cx="990" cy="84" r="5" fill="#050709" stroke="#26303B" stroke-width="1"/>
+
+      <!-- Modal Bottom Sheet -->
+      <path d="M844 134 Q844 114 864 114 L1116 114 Q1136 114 1136 134 L1136 588 L844 588 Z" fill="#1A2128"/>
+      <rect x="970" y="124" width="40" height="4" rx="2" fill="#5F6368"/>
+
+      <text x="862" y="152" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="14" font-weight="700">Uploading 42 of 230</text>
+      <rect x="1028" y="138" width="92" height="20" rx="10" fill="#1B3A6B"/>
+      <text x="1074" y="151" fill="#D2E3FC" font-family="Inter, system-ui, sans-serif" font-size="8.5" font-weight="600" text-anchor="middle">alex@example</text>
+
+      <text x="862" y="170" fill="#9AA0A6" font-family="Inter, system-ui, sans-serif" font-size="10">34% · 1.62 / 4.78 GB · 3.1 MB/s · 2m left</text>
+      <rect x="862" y="179" width="256" height="6" rx="3" fill="#2A323A"/>
+      <rect x="862" y="179" width="92" height="6" rx="3" fill="#4285F4"/>
+
+      <!-- Count pills -->
+      <g font-family="Inter, system-ui, sans-serif" font-size="9" font-weight="600">
+        <rect x="862" y="196" width="76" height="22" rx="11" fill="#143B23"/>
+        <text x="900" y="210" fill="#A8DAB5" text-anchor="middle">38 uploaded</text>
+        <rect x="944" y="196" width="84" height="22" rx="11" fill="#2A323A"/>
+        <text x="986" y="210" fill="#E8EAED" text-anchor="middle">4 already there</text>
+        <rect x="1034" y="196" width="60" height="22" rx="11" fill="#5C1D1A"/>
+        <text x="1064" y="210" fill="#F28B82" text-anchor="middle">2 failed</text>
+      </g>
+
+      <!-- Per-file rows -->
+      <!-- Row 1: Active -->
+      <rect x="860" y="230" width="260" height="58" rx="12" fill="#212932"/>
+      <rect x="870" y="240" width="38" height="38" rx="7" fill="url(#sky2)"/>
+      <text x="918" y="253" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="600">DJI_20261201_0042.MP4</text>
+      <text x="918" y="266" fill="#8AB4F8" font-family="Inter, system-ui, sans-serif" font-size="9">Uploading 68% · 3.1 MB/s · 42s</text>
+      <rect x="918" y="273" width="190" height="4" rx="2" fill="#2F3944"/>
+      <rect x="918" y="273" width="130" height="4" rx="2" fill="#4285F4"/>
+
+      <!-- Row 2: Done -->
+      <rect x="860" y="296" width="260" height="52" rx="12" fill="#212932"/>
+      <rect x="870" y="304" width="36" height="36" rx="7" fill="url(#sky1)"/>
+      <text x="916" y="319" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="600">IMG_20261201_1418.JPG</text>
+      <text x="916" y="333" fill="#81C995" font-family="Inter, system-ui, sans-serif" font-size="9">Done · 4.6 MB · GPS preserved</text>
+
+      <!-- Row 3: Skipped -->
+      <rect x="860" y="356" width="260" height="52" rx="12" fill="#212932"/>
+      <rect x="870" y="364" width="36" height="36" rx="7" fill="url(#sky3)"/>
+      <text x="916" y="379" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="600">DJI_20261201_0039.MP4</text>
+      <text x="916" y="393" fill="#9AA0A6" font-family="Inter, system-ui, sans-serif" font-size="9">Already backed up · SHA-1 match</text>
+
+      <!-- Grouped Error Card -->
+      <rect x="860" y="418" width="260" height="84" rx="12" fill="#3B1A19" stroke="#7F2D2A" stroke-width="1"/>
+      <text x="874" y="438" fill="#F28B82" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="700">Network timeout (2 files)</text>
+      <text x="874" y="454" fill="#FAD2CF" font-family="Inter, system-ui, sans-serif" font-size="9">[PUT] socket timeout on chunk 48/92</text>
+      <text x="874" y="468" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="9">DJI_20261201_0015.MP4, _0016.MP4</text>
+      <rect x="874" y="476" width="76" height="18" rx="9" fill="#5C1D1A"/>
+      <text x="912" y="488" fill="#FAD2CF" font-family="Inter, system-ui, sans-serif" font-size="8.5" font-weight="600" text-anchor="middle">Copy error</text>
+
+      <!-- Bottom buttons -->
+      <rect x="860" y="518" width="122" height="36" rx="18" fill="#2A323A"/>
+      <text x="921" y="540" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600" text-anchor="middle">Cancel</text>
+      <rect x="992" y="518" width="128" height="36" rx="18" fill="#4285F4"/>
+      <text x="1056" y="540" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600" text-anchor="middle">Retry failed (2)</text>
+
+      <rect x="952" y="574" width="76" height="4" rx="2" fill="#5F6368"/>
+    </g>
+  </g>
+
+  <!-- ==================== CENTER PROMINENT PHONE: LIBRARY GRID ==================== -->
+  <g filter="url(#shadow)">
+    <rect x="425" y="25" width="350" height="590" rx="36" fill="#131920" stroke="url(#bezel)" stroke-width="2.4"/>
+    <g clip-path="url(#phone-mid-clip)">
+      <rect x="434" y="34" width="332" height="572" fill="#0F1419"/>
+
+      <!-- Status bar -->
+      <text x="456" y="55" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="600">9:41</text>
+      <circle cx="600" cy="51" r="5.5" fill="#050709" stroke="#26303B" stroke-width="1"/>
+      <rect x="726" y="47" width="19" height="8.5" rx="2" fill="none" stroke="#E8EAED" stroke-width="1"/>
+      <rect x="728" y="49" width="14" height="4.5" rx="1" fill="#E8EAED"/>
+
+      <!-- TopAppBar -->
+      <text x="452" y="88" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="19" font-weight="700">Library</text>
+      <!-- Account chip -->
+      <rect x="554" y="69" width="84" height="26" rx="13" fill="#1A2128" stroke="#2E3A46" stroke-width="1"/>
+      <circle cx="567" cy="82" r="9" fill="#4285F4"/>
+      <text x="567" y="85.5" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle">A</text>
+      <text x="582" y="85.5" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600">alex</text>
+      <!-- Sources, Albums (badge 3), Editor icons -->
+      <rect x="646" y="70" width="26" height="24" rx="7" fill="#1A2128"/>
+      <path d="M652 77 h5 l2 2 h7 v9 h-14 z" fill="none" stroke="#CBD5E1" stroke-width="1.4"/>
+      <rect x="678" y="70" width="26" height="24" rx="7" fill="#1A2128"/>
+      <rect x="684" y="76" width="14" height="12" rx="2" fill="none" stroke="#CBD5E1" stroke-width="1.4"/>
+      <circle cx="702" cy="73" r="6" fill="#4285F4"/>
+      <text x="702" y="76" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="8" font-weight="700" text-anchor="middle">3</text>
+      <rect x="710" y="70" width="26" height="24" rx="7" fill="#1A2128"/>
+      <polygon points="719,76 729,82 719,88" fill="#CBD5E1"/>
+
+      <!-- Filter chips row -->
+      <g font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600">
+        <rect x="450" y="106" width="66" height="24" rx="12" fill="#1B3A6B"/>
+        <text x="483" y="121.5" fill="#D2E3FC" text-anchor="middle">✓ Photos</text>
+        <rect x="522" y="106" width="52" height="24" rx="12" fill="#1B3A6B"/>
+        <text x="548" y="121.5" fill="#D2E3FC" text-anchor="middle">✓ RAW</text>
+        <rect x="580" y="106" width="66" height="24" rx="12" fill="#1B3A6B"/>
+        <text x="613" y="121.5" fill="#D2E3FC" text-anchor="middle">✓ Videos</text>
+        <rect x="652" y="106" width="98" height="24" rx="12" fill="#1A2128" stroke="#2D3742" stroke-width="1"/>
+        <text x="701" y="121.5" fill="#9AA0A6" text-anchor="middle">DCIM · 230</text>
+      </g>
+
+      <!-- Date Header: Today -->
+      <text x="450" y="152" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700">Today</text>
+      <text x="748" y="152" fill="#9AA0A6" font-family="Inter, system-ui, sans-serif" font-size="10" text-anchor="end">6 items</text>
+
+      <!-- 3x2 Grid for Today -->
+      <!-- Tile 1 (Video 0:42) -->
+      <rect x="448" y="160" width="98" height="98" rx="8" fill="url(#sky1)"/>
+      <path d="M448 232 L476 196 L504 222 L526 202 L546 226 L546 258 L448 258 Z" fill="#0F172A" opacity="0.72"/>
+      <rect x="498" y="236" width="42" height="16" rx="8" fill="#0F1419" fill-opacity="0.78"/>
+      <text x="519" y="247.5" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="9" font-weight="600" text-anchor="middle">▶ 0:42</text>
+      <circle cx="534" cy="172" r="7" fill="#143B23"/>
+      <text x="534" y="175" fill="#81C995" font-family="Inter, system-ui, sans-serif" font-size="9" font-weight="700" text-anchor="middle">✓</text>
+
+      <!-- Tile 2 (Sunset photo) -->
+      <rect x="551" y="160" width="98" height="98" rx="8" fill="url(#sky2)"/>
+      <circle cx="622" cy="186" r="11" fill="#FDE68A" opacity="0.9"/>
+      <path d="M551 236 L584 204 L616 226 L649 210 L649 258 L551 258 Z" fill="#1E1B4B" opacity="0.82"/>
+      <circle cx="637" cy="172" r="7" fill="#143B23"/>
+      <text x="637" y="175" fill="#81C995" font-family="Inter, system-ui, sans-serif" font-size="9" font-weight="700" text-anchor="middle">✓</text>
+
+      <!-- Tile 3 (RAW forest photo) -->
+      <rect x="654" y="160" width="98" height="98" rx="8" fill="url(#sky3)"/>
+      <path d="M654 238 L682 198 L708 228 L732 194 L752 224 L752 258 L654 258 Z" fill="#064E3B" opacity="0.9"/>
+      <rect x="660" y="236" width="32" height="16" rx="6" fill="#0F1419" fill-opacity="0.78"/>
+      <text x="676" y="247.5" fill="#FDE047" font-family="Inter, system-ui, sans-serif" font-size="8.5" font-weight="700" text-anchor="middle">RAW</text>
+
+      <!-- Tile 4 (Ocean video 2:18) -->
+      <rect x="448" y="263" width="98" height="98" rx="8" fill="url(#sky4)"/>
+      <path d="M448 326 Q497 312 546 328 L546 361 L448 361 Z" fill="#0369A1" opacity="0.7"/>
+      <rect x="498" y="339" width="42" height="16" rx="8" fill="#0F1419" fill-opacity="0.78"/>
+      <text x="519" y="350.5" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="9" font-weight="600" text-anchor="middle">▶ 2:18</text>
+
+      <!-- Tile 5 (Desert sunset) -->
+      <rect x="551" y="263" width="98" height="98" rx="8" fill="url(#sky5)"/>
+      <path d="M551 334 Q590 314 649 332 L649 361 L551 361 Z" fill="#7C2D12" opacity="0.85"/>
+      <circle cx="637" cy="275" r="7" fill="#143B23"/>
+      <text x="637" y="278" fill="#81C995" font-family="Inter, system-ui, sans-serif" font-size="9" font-weight="700" text-anchor="middle">✓</text>
+
+      <!-- Tile 6 (Night city) -->
+      <rect x="654" y="263" width="98" height="98" rx="8" fill="url(#sky6)"/>
+      <rect x="668" y="308" width="16" height="53" fill="#0F172A"/>
+      <rect x="690" y="294" width="20" height="67" fill="#1E293B"/>
+      <rect x="716" y="316" width="22" height="45" fill="#0F172A"/>
+      <circle cx="697" cy="306" r="1.5" fill="#FDE047"/>
+      <circle cx="703" cy="316" r="1.5" fill="#38BDF8"/>
+      <circle cx="724" cy="328" r="1.5" fill="#FDE047"/>
+
+      <!-- Date Header: Yesterday -->
+      <text x="450" y="384" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700">Yesterday</text>
+      <text x="748" y="384" fill="#9AA0A6" font-family="Inter, system-ui, sans-serif" font-size="10" text-anchor="end">24 items</text>
+
+      <!-- Yesterday row (partially visible above pinned bar) -->
+      <rect x="448" y="392" width="98" height="90" rx="8" fill="url(#sky3)"/>
+      <rect x="551" y="392" width="98" height="90" rx="8" fill="url(#sky1)"/>
+      <rect x="654" y="392" width="98" height="90" rx="8" fill="url(#sky2)"/>
+      <rect x="698" y="458" width="46" height="16" rx="8" fill="#0F1419" fill-opacity="0.78"/>
+      <text x="721" y="469.5" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="8.5" font-weight="600" text-anchor="middle">▶ 1:05</text>
+
+      <!-- PINNED UPLOAD STATUS BAR -->
+      <rect x="434" y="484" width="332" height="46" fill="#212932"/>
+      <line x1="434" y1="484" x2="766" y2="484" stroke="#37414D" stroke-width="1"/>
+      <circle cx="454" cy="505" r="8" fill="#1B3A6B"/>
+      <path d="M454 501 L458 506 H455.5 V509 H452.5 V506 H450 Z" fill="#8AB4F8"/>
+      <text x="470" y="509" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="10.2" font-weight="600">Uploading 42 of 230 · 34% · 3.1 MB/s · 2m</text>
+      <text x="748" y="509" fill="#9AA0A6" font-family="Inter, system-ui, sans-serif" font-size="12" text-anchor="end">⌃</text>
+      <!-- Thin byte-weighted progress bar -->
+      <rect x="434" y="527" width="332" height="3" fill="#2A323A"/>
+      <rect x="434" y="527" width="114" height="3" fill="#4285F4"/>
+
+      <!-- 4-TAB BOTTOM NAVIGATION BAR -->
+      <rect x="434" y="530" width="332" height="76" fill="#161C23"/>
+      <line x1="434" y1="530" x2="766" y2="530" stroke="#26303B" stroke-width="1"/>
+      <g font-family="Inter, system-ui, sans-serif" font-size="9.5" text-anchor="middle">
+        <!-- Library (active) -->
+        <rect x="454" y="540" width="48" height="24" rx="12" fill="#1B3A6B"/>
+        <rect x="472" y="546" width="12" height="12" rx="2" fill="none" stroke="#D2E3FC" stroke-width="1.6"/>
+        <text x="478" y="578" fill="#D2E3FC" font-weight="700">Library</text>
+        <!-- Camera (connected dot badge) -->
+        <rect x="550" y="546" width="14" height="11" rx="2" fill="none" stroke="#9AA0A6" stroke-width="1.5"/>
+        <circle cx="568" cy="545" r="3.2" fill="#34A853"/>
+        <text x="558" y="578" fill="#9AA0A6">Camera</text>
+        <!-- Activity (active badge) -->
+        <path d="M636 556 h12 M642 546 v10 M638 550 l4-4 l4 4" fill="none" stroke="#9AA0A6" stroke-width="1.5" stroke-linecap="round"/>
+        <circle cx="652" cy="545" r="3.2" fill="#4285F4"/>
+        <text x="642" y="578" fill="#9AA0A6">Activity</text>
+        <!-- Settings -->
+        <circle cx="722" cy="552" r="5.5" fill="none" stroke="#9AA0A6" stroke-width="1.5"/>
+        <text x="722" y="578" fill="#9AA0A6">Settings</text>
+      </g>
+      <rect x="562" y="594" width="76" height="4" rx="2" fill="#5F6368"/>
+    </g>
+  </g>
+</svg>

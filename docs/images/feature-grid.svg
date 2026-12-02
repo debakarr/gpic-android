@@ -1,0 +1,158 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" width="800" height="520" role="img" aria-label="Date-grouped Library Grid and Multi-Select Action Bars">
+  <defs>
+    <linearGradient id="bg-g" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1016"/>
+      <stop offset="100%" stop-color="#111C24"/>
+    </linearGradient>
+    <linearGradient id="t1" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#1D4ED8"/><stop offset="100%" stop-color="#38BDF8"/></linearGradient>
+    <linearGradient id="t2" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#4338CA"/><stop offset="100%" stop-color="#EC4899"/></linearGradient>
+    <linearGradient id="t3" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#047857"/><stop offset="100%" stop-color="#0F172A"/></linearGradient>
+    <linearGradient id="t4" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#9A3412"/><stop offset="100%" stop-color="#F59E0B"/></linearGradient>
+    <linearGradient id="t5" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#0F172A"/><stop offset="100%" stop-color="#0284C7"/></linearGradient>
+    <linearGradient id="t6" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#1E293B"/><stop offset="100%" stop-color="#475569"/></linearGradient>
+    <clipPath id="fl"><rect x="44" y="34" width="332" height="456" rx="24"/></clipPath>
+    <clipPath id="fr"><rect x="424" y="34" width="332" height="456" rx="24"/></clipPath>
+  </defs>
+
+  <rect width="800" height="520" rx="16" fill="url(#bg-g)" stroke="#24303D" stroke-width="1.5"/>
+
+  <!-- ==================== LEFT: DATE-GROUPED GRID ==================== -->
+  <rect x="38" y="28" width="344" height="468" rx="28" fill="#131920" stroke="#313D4B" stroke-width="1.8"/>
+  <g clip-path="url(#fl)">
+    <rect x="44" y="34" width="332" height="456" fill="#0F1419"/>
+    <!-- Top bar -->
+    <text x="62" y="68" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="17" font-weight="700">Library</text>
+    <rect x="210" y="50" width="76" height="24" rx="12" fill="#1A2128" stroke="#2F3B47" stroke-width="1"/>
+    <text x="248" y="65.5" fill="#D2E3FC" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" text-anchor="middle">Sources</text>
+    <rect x="294" y="50" width="66" height="24" rx="12" fill="#1B3A6B"/>
+    <text x="327" y="65.5" fill="#D2E3FC" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" text-anchor="middle">alex</text>
+
+    <!-- Type chips -->
+    <g font-family="Inter, system-ui, sans-serif" font-size="9.5" font-weight="600">
+      <rect x="60" y="84" width="62" height="22" rx="11" fill="#1B3A6B"/>
+      <text x="91" y="98.5" fill="#D2E3FC" text-anchor="middle">✓ Photos</text>
+      <rect x="128" y="84" width="50" height="22" rx="11" fill="#1B3A6B"/>
+      <text x="153" y="98.5" fill="#D2E3FC" text-anchor="middle">✓ RAW</text>
+      <rect x="184" y="84" width="62" height="22" rx="11" fill="#1B3A6B"/>
+      <text x="215" y="98.5" fill="#D2E3FC" text-anchor="middle">✓ Videos</text>
+      <text x="360" y="98.5" fill="#9AA0A6" text-anchor="end">148 · 4.8 GB</text>
+    </g>
+
+    <!-- Sticky header: Today -->
+    <text x="60" y="126" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700">Today</text>
+    <text x="360" y="126" fill="#9AA0A6" font-family="Inter, system-ui, sans-serif" font-size="9.5" text-anchor="end">3 items</text>
+    <rect x="58" y="134" width="98" height="84" rx="7" fill="url(#t1)"/>
+    <path d="M58 198 L92 162 L124 188 L156 172 L156 218 L58 218 Z" fill="#0F172A" opacity="0.65"/>
+    <rect x="108" y="198" width="42" height="15" rx="7" fill="#0F1419" fill-opacity="0.8"/>
+    <text x="129" y="209" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="8.5" font-weight="600" text-anchor="middle">▶ 0:42</text>
+
+    <rect x="161" y="134" width="98" height="84" rx="7" fill="url(#t2)"/>
+    <circle cx="228" cy="158" r="10" fill="#FDE68A" opacity="0.9"/>
+    <path d="M161 196 L196 170 L232 190 L259 178 L259 218 L161 218 Z" fill="#1E1B4B" opacity="0.78"/>
+    <circle cx="248" cy="145" r="6.5" fill="#143B23"/>
+    <text x="248" y="148" fill="#81C995" font-family="Inter, system-ui, sans-serif" font-size="8.5" font-weight="700" text-anchor="middle">✓</text>
+
+    <rect x="264" y="134" width="98" height="84" rx="7" fill="url(#t3)"/>
+    <rect x="270" y="198" width="32" height="15" rx="5" fill="#0F1419" fill-opacity="0.8"/>
+    <text x="286" y="209" fill="#FDE047" font-family="Inter, system-ui, sans-serif" font-size="8" font-weight="700" text-anchor="middle">RAW</text>
+
+    <!-- Sticky header: Yesterday -->
+    <text x="60" y="238" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700">Yesterday</text>
+    <text x="360" y="238" fill="#9AA0A6" font-family="Inter, system-ui, sans-serif" font-size="9.5" text-anchor="end">18 items</text>
+    <rect x="58" y="246" width="98" height="84" rx="7" fill="url(#t4)"/>
+    <rect x="161" y="246" width="98" height="84" rx="7" fill="url(#t5)"/>
+    <rect x="211" y="310" width="42" height="15" rx="7" fill="#0F1419" fill-opacity="0.8"/>
+    <text x="232" y="321" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="8.5" font-weight="600" text-anchor="middle">▶ 2:18</text>
+    <rect x="264" y="246" width="98" height="84" rx="7" fill="url(#t6)"/>
+    <circle cx="351" cy="257" r="6.5" fill="#143B23"/>
+    <text x="351" y="260" fill="#81C995" font-family="Inter, system-ui, sans-serif" font-size="8.5" font-weight="700" text-anchor="middle">✓</text>
+
+    <!-- Sticky header: 28 Nov 2026 -->
+    <text x="60" y="350" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700">28 Nov 2026</text>
+    <text x="360" y="350" fill="#9AA0A6" font-family="Inter, system-ui, sans-serif" font-size="9.5" text-anchor="end">42 items</text>
+    <rect x="58" y="358" width="98" height="72" rx="7" fill="url(#t2)"/>
+    <rect x="161" y="358" width="98" height="72" rx="7" fill="url(#t3)"/>
+    <rect x="264" y="358" width="98" height="72" rx="7" fill="url(#t1)"/>
+
+    <!-- Bottom Nav -->
+    <rect x="44" y="438" width="332" height="52" fill="#161C23"/>
+    <line x1="44" y1="438" x2="376" y2="438" stroke="#26303B" stroke-width="1"/>
+    <g font-family="Inter, system-ui, sans-serif" font-size="9.5" text-anchor="middle">
+      <rect x="66" y="446" width="44" height="18" rx="9" fill="#1B3A6B"/>
+      <text x="88" y="478" fill="#D2E3FC" font-weight="700">Library</text>
+      <text x="168" y="478" fill="#9AA0A6">Camera</text>
+      <text x="252" y="478" fill="#9AA0A6">Activity</text>
+      <text x="332" y="478" fill="#9AA0A6">Settings</text>
+    </g>
+  </g>
+
+  <!-- ==================== RIGHT: MULTI-SELECT MODE ==================== -->
+  <rect x="418" y="28" width="344" height="468" rx="28" fill="#131920" stroke="#313D4B" stroke-width="1.8"/>
+  <g clip-path="url(#fr)">
+    <rect x="424" y="34" width="332" height="456" fill="#0F1419"/>
+
+    <!-- Contextual Selection TopAppBar -->
+    <rect x="424" y="34" width="332" height="54" fill="#1A2535"/>
+    <text x="444" y="67" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="14" font-weight="600">✕</text>
+    <text x="472" y="67" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="15" font-weight="700">4 selected</text>
+    <text x="738" y="67" fill="#8AB4F8" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="600" text-anchor="end">Select all</text>
+
+    <!-- Date Header: Today with group select pill -->
+    <text x="440" y="110" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700">Today</text>
+    <text x="740" y="110" fill="#8AB4F8" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" text-anchor="end">✓ All 3</text>
+
+    <!-- Selected Tile 1 -->
+    <rect x="438" y="118" width="98" height="90" rx="8" fill="#1B3A6B"/>
+    <rect x="444" y="124" width="86" height="78" rx="6" fill="url(#t1)"/>
+    <circle cx="454" cy="134" r="8.5" fill="#4285F4" stroke="#FFFFFF" stroke-width="1.4"/>
+    <text x="454" y="137.5" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle">✓</text>
+
+    <!-- Selected Tile 2 -->
+    <rect x="541" y="118" width="98" height="90" rx="8" fill="#1B3A6B"/>
+    <rect x="547" y="124" width="86" height="78" rx="6" fill="url(#t2)"/>
+    <circle cx="557" cy="134" r="8.5" fill="#4285F4" stroke="#FFFFFF" stroke-width="1.4"/>
+    <text x="557" y="137.5" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle">✓</text>
+
+    <!-- Selected Tile 3 -->
+    <rect x="644" y="118" width="98" height="90" rx="8" fill="#1B3A6B"/>
+    <rect x="650" y="124" width="86" height="78" rx="6" fill="url(#t3)"/>
+    <circle cx="660" cy="134" r="8.5" fill="#4285F4" stroke="#FFFFFF" stroke-width="1.4"/>
+    <text x="660" y="137.5" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle">✓</text>
+
+    <!-- Date Header: Yesterday -->
+    <text x="440" y="230" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700">Yesterday</text>
+    <text x="740" y="230" fill="#9AA0A6" font-family="Inter, system-ui, sans-serif" font-size="10" text-anchor="end">Select day</text>
+
+    <!-- Selected Tile 4 -->
+    <rect x="438" y="238" width="98" height="90" rx="8" fill="#1B3A6B"/>
+    <rect x="444" y="244" width="86" height="78" rx="6" fill="url(#t4)"/>
+    <circle cx="454" cy="254" r="8.5" fill="#4285F4" stroke="#FFFFFF" stroke-width="1.4"/>
+    <text x="454" y="257.5" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle">✓</text>
+
+    <!-- Unselected Tiles 5 & 6 -->
+    <rect x="541" y="238" width="98" height="90" rx="8" fill="url(#t5)"/>
+    <circle cx="554" cy="251" r="8" fill="#0F1419" fill-opacity="0.55" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.2"/>
+    <rect x="644" y="238" width="98" height="90" rx="8" fill="url(#t6)"/>
+    <circle cx="657" cy="251" r="8" fill="#0F1419" fill-opacity="0.55" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.2"/>
+
+    <!-- Row 3 preview -->
+    <rect x="438" y="336" width="98" height="78" rx="8" fill="url(#t2)" opacity="0.75"/>
+    <rect x="541" y="336" width="98" height="78" rx="8" fill="url(#t1)" opacity="0.75"/>
+    <rect x="644" y="336" width="98" height="78" rx="8" fill="url(#t3)" opacity="0.75"/>
+
+    <!-- Contextual Bottom Selection Action Bar -->
+    <rect x="424" y="422" width="332" height="68" fill="#1B232C"/>
+    <line x1="424" y1="422" x2="756" y2="422" stroke="#313E4C" stroke-width="1"/>
+    <rect x="440" y="436" width="114" height="36" rx="18" fill="#4285F4"/>
+    <text x="497" y="458" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" text-anchor="middle">Upload 4</text>
+
+    <rect x="562" y="436" width="58" height="36" rx="18" fill="#2A323A"/>
+    <text x="591" y="458" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="600" text-anchor="middle">Album</text>
+
+    <rect x="628" y="436" width="52" height="36" rx="18" fill="#2A323A"/>
+    <text x="654" y="458" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="600" text-anchor="middle">Retry</text>
+
+    <rect x="688" y="436" width="54" height="36" rx="18" fill="#5C1D1A"/>
+    <text x="715" y="458" fill="#F28B82" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="600" text-anchor="middle">Delete</text>
+  </g>
+</svg>
