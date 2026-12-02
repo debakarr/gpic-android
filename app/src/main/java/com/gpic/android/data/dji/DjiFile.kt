@@ -14,6 +14,8 @@ data class DjiFile(
     val file: java.io.File? = null, // for direct file path (if DJI mounts as storage)
     val cameraPath: String? = null, // over WiFi: DCIM/... served by the camera's /v2?storage=&path=
     val cameraStorage: Int = 0,
+    val cameraHandle: Long = 0L,
+    val cameraCmdHandle: Long = 0L,
     /** Capture time when known (EXIF or modified time, whichever is earlier); 0 = not computed. */
     val takenMs: Long = 0L,
     /** Video duration in milliseconds when known cheaply (e.g. MediaStore or camera manifest); 0 = unknown. */

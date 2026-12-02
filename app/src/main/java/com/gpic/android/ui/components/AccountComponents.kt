@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Warning
@@ -18,17 +19,21 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.selection.toggleable
 import com.gpic.android.data.albums.MediaIndex
 import com.gpic.android.data.api.GooglePhotosApi
 import com.gpic.android.data.auth.AppConfig
 import com.gpic.android.data.auth.Credential
 import com.gpic.android.data.auth.CredentialStore
 import com.gpic.android.data.cache.AccountState
+import com.gpic.android.data.dji.DjiFile
 import com.gpic.android.data.upload.UploadTarget
+import com.gpic.android.util.formatSize
 
 @Composable
 fun AccountAvatar(
@@ -417,7 +422,7 @@ fun UploadConfirmSheet(
     isCamera: Boolean = false,
     cameraStream: Boolean = false,
     deleteAfterUpload: Boolean = false,
-    onConfirm: (List<UploadTarget>) -> Unit,
+    onConfirm: (targets: List<UploadTarget>, deleteAfter: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val activeCred = remember(credentials, activeEmail) {
@@ -426,6 +431,7 @@ fun UploadConfirmSheet(
     var selectedIds by remember(credentials, activeCred?.accountId) {
         mutableStateOf(setOfNotNull(activeCred?.accountId))
     }
+    var deleteAfter by remember(deleteAfterUpload) { mutableStateOf(deleteAfterUpload) }
     val selectedTargets = remember(credentials, selectedIds) {
         credentials.filter { it.accountId in selectedIds }.map { UploadTarget(it) }
     }
@@ -475,8 +481,54 @@ fun UploadConfirmSheet(
                 serviceProblem = serviceProblem,
                 isCamera = isCamera,
                 cameraStream = cameraStream,
-                deleteAfterUpload = deleteAfterUpload,
+                deleteAfterUpload = deleteAfter,
             )
+
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = if (deleteAfter) {
+                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .toggleable(
+                            value = deleteAfter,
+                            role = Role.Switch,
+                            onValueChange = { deleteAfter = it },
+                        )
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isCamera) {
+                                "Delete from camera after verified upload"
+                            } else {
+                                "Delete originals after verified upload"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = if (isCamera) {
+                                "Permanently deletes each file from the camera only after Google Photos confirms backup. Cannot be undone."
+                            } else {
+                                "Permanently deletes each file from camera or phone storage only after Google Photos confirms backup. Cannot be undone."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (deleteAfter) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = deleteAfter, onCheckedChange = null)
+                }
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -486,15 +538,121 @@ fun UploadConfirmSheet(
                     Text("Cancel")
                 }
                 Button(
-                    onClick = { onConfirm(selectedTargets) },
+                    onClick = { onConfirm(selectedTargets, deleteAfter) },
                     enabled = selectedTargets.isNotEmpty(),
+                    colors = if (deleteAfter) {
+                        ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        )
+                    } else {
+                        ButtonDefaults.buttonColors()
+                    },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(
+                        if (deleteAfter) Icons.Default.DeleteForever else Icons.Default.CloudUpload,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
                     Spacer(Modifier.width(6.dp))
-                    Text(if (selectedTargets.size <= 1) "Upload" else "Upload (${selectedTargets.size})")
+                    val action = if (deleteAfter) "Upload & delete" else "Upload"
+                    Text(if (selectedTargets.size <= 1) action else "$action (${selectedTargets.size})")
                 }
             }
         }
     }
+}
+
+/**
+ * Destructive confirmation shown right before a delete-enabled upload starts.
+ * Displays file count, total size, affected folder names, and an irreversible warning.
+ */
+@Composable
+fun DeleteAfterUploadConfirmDialog(
+    files: List<DjiFile>,
+    targetCount: Int,
+    sourceLabel: String,
+    extraNote: String? = null,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val totalBytes = remember(files) { files.sumOf { it.sizeBytes } }
+    val folderSummary = remember(files) {
+        files.groupBy { file ->
+            file.group?.takeIf { it.isNotBlank() }
+                ?: file.cameraPath?.substringBeforeLast('/', "")?.takeIf { it.isNotBlank() }
+                ?: "Selected files"
+        }.entries.map { (folder, list) ->
+            Triple(folder, list.size, list.sumOf { it.sizeBytes })
+        }
+    }
+    val countLabel = if (files.size == 1) "1 file" else "${files.size} files"
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Default.DeleteForever, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+        title = { Text("Upload and delete from $sourceLabel?") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "GPic will upload $countLabel (${formatSize(totalBytes)}) and permanently delete each verified original from $sourceLabel.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (folderSummary.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = if (folderSummary.size == 1) "Folder" else "Folders",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        folderSummary.forEach { (folder, count, bytes) ->
+                            val itemWord = if (count == 1) "file" else "files"
+                            Text(
+                                text = "• $folder ($count $itemWord, ${formatSize(bytes)})",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                }
+                if (targetCount > 1) {
+                    Text(
+                        text = "Multi-account run: each original is kept until all $targetCount selected accounts confirm backup.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (!extraNote.isNullOrBlank()) {
+                    Text(
+                        text = extraNote,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                }
+                Text(
+                    text = "This cannot be undone. Files that fail, are cancelled, or cannot be verified are kept.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
+                onClick = onConfirm,
+            ) {
+                Text("Upload & delete")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
 }

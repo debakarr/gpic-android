@@ -121,7 +121,7 @@ class CameraHttpSource(
 
     override fun open(offset: Long): InputStream = CameraStream(link, urlPath, f.sizeBytes, offset, isCancelled)
 
-    override fun delete(): String = DELETE_UNSUPPORTED
+    override fun delete(): String? = link.delete(listOf(f))[f.key]
 }
 
 /** Download-first mode: copy camera files into app storage, resuming partial files. */
@@ -180,5 +180,3 @@ class CameraStager(private val dir: File) {
         return freed
     }
 }
-
-const val DELETE_UNSUPPORTED = "deleting from the camera over WiFi isn't supported yet"

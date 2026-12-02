@@ -567,4 +567,47 @@ class MultiTargetUploadTest {
         assertEquals(1, ui.errorGroups.size)
         assertEquals(credA.email, ui.errorGroups[0].files[0].accountEmail)
     }
+
+    @Test
+    fun batchDeleterReceivesOnlyVerifiedFilesAndSkipsFailedFile() = runBlocking {
+        val ctx = testContext()
+        val credA = cred("alice_camdel@example.com")
+
+        val b1 = jpegBytes("cam1")
+        val b2 = jpegBytes("cam2")
+        val b3 = jpegBytes("cam3")
+        val f1 = DjiFile("CAM_0001.JPG", b1.size.toLong(), 1_700_000_000_000L, cameraPath = "DCIM/DJI_001/CAM_0001.JPG", cameraStorage = 0, cameraHandle = 0x10L)
+        val f2 = DjiFile("CAM_0002.JPG", b2.size.toLong(), 1_700_000_000_000L, cameraPath = "DCIM/DJI_001/CAM_0002.JPG", cameraStorage = 0, cameraHandle = 0x20L)
+        val f3 = DjiFile("CAM_0003.JPG", b3.size.toLong(), 1_700_000_000_000L, cameraPath = "DCIM/DJI_001/CAM_0003.JPG", cameraStorage = 0, cameraHandle = 0x30L)
+        val sources = mapOf(
+            f1.key to TrackingMediaSource(f1, b1),
+            f2.key to TrackingMediaSource(f2, b2),
+            f3.key to TrackingMediaSource(f3, b3),
+        )
+
+        val batchCalls = mutableListOf<List<String>>()
+        val mgr = UploadManager(
+            context = ctx,
+            targets = listOf(UploadTarget(credA)),
+            threads = 1,
+            deleteAfter = true,
+            sourceFor = { sources.getValue(it.key) },
+            batchDeleter = { eligible ->
+                batchCalls += eligible.map { it.key }
+                eligible.associate { it.key to null }
+            },
+            apiFactory = { c ->
+                FakeBackend(failCommitForNames = setOf(f2.displayName), mediaKeyPrefix = "cam").api(c)
+            },
+        )
+        mgr.start(listOf(f1, f2, f3))
+
+        assertEquals(1, batchCalls.size)
+        assertEquals(setOf(f1.key, f3.key), batchCalls.single().toSet())
+        assertEquals(2, mgr.progress.deleted)
+        assertTrue(mgr.progressFlow.value[f1.key]?.deleted == true)
+        assertTrue(mgr.progressFlow.value[f1.key]?.message?.contains("deleted from camera") == true)
+        assertFalse(mgr.progressFlow.value[f2.key]?.deleted == true)
+        assertTrue(mgr.progressFlow.value[f3.key]?.deleted == true)
+    }
 }

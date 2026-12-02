@@ -66,6 +66,7 @@ import com.gpic.android.data.thumb.isRawOrUnsupported
 import com.gpic.android.data.upload.UploadTarget
 import com.gpic.android.data.upload.UriSource
 import com.gpic.android.ui.components.AccountModalSheet
+import com.gpic.android.ui.components.DeleteAfterUploadConfirmDialog
 import com.gpic.android.ui.components.RemoveAccountDialog
 import com.gpic.android.ui.components.StatusCard
 import com.gpic.android.ui.components.StatusCardState
@@ -157,6 +158,7 @@ fun LibraryScreen(
     var pendingRemoveAccount by remember { mutableStateOf<Credential?>(null) }
     var showUploadConfirm by rememberSaveable { mutableStateOf(false) }
     var showSelectedUploadConfirm by rememberSaveable { mutableStateOf(false) }
+    var pendingDeleteConfirm by remember { mutableStateOf<Triple<List<DjiFile>, List<UploadTarget>, Boolean>?>(null) }
     var confirmCleanup by remember { mutableStateOf(false) }
     var confirmCleanupSelection by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -435,10 +437,14 @@ fun LibraryScreen(
             isCamera = false,
             cameraStream = state.config.cameraStream,
             deleteAfterUpload = state.config.deleteAfterUpload,
-            onConfirm = { targets ->
+            onConfirm = { targets, deleteAfter ->
                 showUploadConfirm = false
-                pendingUploadAction = { vm.startUpload(targets = targets) }
-                launchWithNotif()
+                if (deleteAfter) {
+                    pendingDeleteConfirm = Triple(state.files, targets, false)
+                } else {
+                    pendingUploadAction = { vm.startUpload(targets = targets, deleteAfterOverride = false) }
+                    launchWithNotif()
+                }
             },
             onDismiss = { showUploadConfirm = false },
         )
@@ -458,12 +464,44 @@ fun LibraryScreen(
             isCamera = false,
             cameraStream = state.config.cameraStream,
             deleteAfterUpload = state.config.deleteAfterUpload,
-            onConfirm = { targets ->
+            onConfirm = { targets, deleteAfter ->
                 showSelectedUploadConfirm = false
-                pendingUploadAction = { vm.uploadSelected(targets = targets) }
-                launchWithNotif()
+                if (deleteAfter) {
+                    pendingDeleteConfirm = Triple(selectedFiles, targets, true)
+                } else {
+                    pendingUploadAction = { vm.uploadSelected(targets = targets, deleteAfterOverride = false) }
+                    launchWithNotif()
+                }
             },
             onDismiss = { showSelectedUploadConfirm = false },
+        )
+    }
+
+    pendingDeleteConfirm?.let { (filesToDelete, targets, selectedOnly) ->
+        val isUsb = remember(filesToDelete) {
+            filesToDelete.isNotEmpty() && filesToDelete.all { it.uri?.authority == UriSource.MTP_AUTHORITY }
+        }
+        val mixedUsb = remember(filesToDelete) {
+            !isUsb && filesToDelete.any { it.uri?.authority == UriSource.MTP_AUTHORITY }
+        }
+        val sourceLabel = when {
+            isUsb -> "USB camera"
+            mixedUsb -> "camera or phone storage"
+            else -> "phone storage"
+        }
+        DeleteAfterUploadConfirmDialog(
+            files = filesToDelete,
+            targetCount = targets.size,
+            sourceLabel = sourceLabel,
+            onConfirm = {
+                pendingDeleteConfirm = null
+                pendingUploadAction = {
+                    if (selectedOnly) vm.uploadSelected(targets = targets, deleteAfterOverride = true)
+                    else vm.startUpload(targets = targets, deleteAfterOverride = true)
+                }
+                launchWithNotif()
+            },
+            onDismiss = { pendingDeleteConfirm = null },
         )
     }
 

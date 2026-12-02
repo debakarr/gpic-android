@@ -109,7 +109,7 @@ fun SettingsScreen(
             )
             SwitchItem(
                 title = "Delete originals after upload",
-                detail = "Removes each file from the camera once it is uploaded or found already backed up. Can't be undone.",
+                detail = "Removes each file from camera or phone storage once it is uploaded or confirmed by exact hash in Google Photos. Cannot be undone.",
                 detailColor = if (config.deleteAfterUpload) MaterialTheme.colorScheme.error else Color.Unspecified,
                 checked = config.deleteAfterUpload,
                 onChange = { save { copy(deleteAfterUpload = it) } },

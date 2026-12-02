@@ -29,6 +29,7 @@ import com.gpic.android.camera.CameraState
 import com.gpic.android.camera.FoundCamera
 import com.gpic.android.data.upload.UploadTarget
 import com.gpic.android.data.upload.UriSource
+import com.gpic.android.ui.components.DeleteAfterUploadConfirmDialog
 import com.gpic.android.ui.components.StatusCard
 import com.gpic.android.ui.components.StatusCardState
 import com.gpic.android.ui.components.UploadConfirmSheet
@@ -91,9 +92,11 @@ fun CameraScreen(
     }
 
     var showCameraUploadConfirm by rememberSaveable { mutableStateOf(false) }
+    var confirmCameraDeleteRun by remember { mutableStateOf(false) }
     var pendingTargets by remember { mutableStateOf<List<UploadTarget>?>(null) }
+    var pendingDeleteAfter by remember { mutableStateOf(false) }
     val startCameraUpload = rememberStartUpload {
-        vm.startCameraUpload(targets = pendingTargets)
+        vm.startCameraUpload(targets = pendingTargets, deleteAfterOverride = pendingDeleteAfter)
         pendingTargets = null
     }
     var confirmClearStaged by remember { mutableStateOf(false) }
@@ -243,13 +246,39 @@ fun CameraScreen(
             serviceProblem = vm::serviceProblem,
             isCamera = true,
             cameraStream = state.config.cameraStream,
-            deleteAfterUpload = false,
-            onConfirm = { targets ->
+            deleteAfterUpload = state.config.deleteAfterUpload,
+            onConfirm = { targets, deleteAfter ->
                 showCameraUploadConfirm = false
                 pendingTargets = targets
-                startCameraUpload()
+                pendingDeleteAfter = deleteAfter
+                if (deleteAfter) {
+                    confirmCameraDeleteRun = true
+                } else {
+                    startCameraUpload()
+                }
             },
             onDismiss = { showCameraUploadConfirm = false },
+        )
+    }
+
+    if (confirmCameraDeleteRun) {
+        val ready = state.camera as? CameraState.Ready
+        val extraNote = if (ready != null && !ready.hasInternet) {
+            "No internet while on the camera's WiFi: if the phone has to leave camera WiFi to upload, camera originals will be kept."
+        } else null
+        DeleteAfterUploadConfirmDialog(
+            files = state.cameraFilteredFiles,
+            targetCount = pendingTargets?.size ?: 1,
+            sourceLabel = "camera",
+            extraNote = extraNote,
+            onConfirm = {
+                confirmCameraDeleteRun = false
+                startCameraUpload()
+            },
+            onDismiss = {
+                confirmCameraDeleteRun = false
+                pendingTargets = null
+            },
         )
     }
 
@@ -351,9 +380,9 @@ private fun CameraConnectionSection(
                 }
                 if (state.config.deleteAfterUpload) {
                     Text(
-                        "Delete after upload doesn't apply to camera WiFi yet; files stay on the camera.",
+                        "Delete after upload is enabled — verified files will be removed from the camera after confirmation.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.error,
                     )
                 }
             }

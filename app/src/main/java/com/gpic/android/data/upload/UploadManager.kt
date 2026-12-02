@@ -53,6 +53,8 @@ class UploadManager(
     private val deleteAfter: Boolean = false,
     /** Maps a list item to its byte source; camera files need the live camera link. */
     private val sourceFor: (DjiFile) -> MediaSource = { it.defaultSource(context) },
+    /** Optional batch deleter (e.g. WiFi camera) invoked once after all targets confirm eligible files. */
+    private val batchDeleter: ((List<DjiFile>) -> Map<String, String?>)? = null,
 ) {
     internal var apiFactory: (Credential) -> GooglePhotosApi = { cred ->
         GooglePhotosApi(
@@ -73,6 +75,7 @@ class UploadManager(
         useQuota: Boolean = false,
         deleteAfter: Boolean = false,
         sourceFor: (DjiFile) -> MediaSource = { it.defaultSource(context) },
+        batchDeleter: ((List<DjiFile>) -> Map<String, String?>)? = null,
     ) : this(
         context = context,
         targets = listOf(UploadTarget(credential)),
@@ -82,6 +85,7 @@ class UploadManager(
         useQuota = useQuota,
         deleteAfter = deleteAfter,
         sourceFor = sourceFor,
+        batchDeleter = batchDeleter,
     )
 
     internal constructor(
@@ -93,8 +97,9 @@ class UploadManager(
         useQuota: Boolean = false,
         deleteAfter: Boolean = false,
         sourceFor: (DjiFile) -> MediaSource = { it.defaultSource(context) },
+        batchDeleter: ((List<DjiFile>) -> Map<String, String?>)? = null,
         apiFactory: (Credential) -> GooglePhotosApi,
-    ) : this(context, targets, threads, force, saver, useQuota, deleteAfter, sourceFor) {
+    ) : this(context, targets, threads, force, saver, useQuota, deleteAfter, sourceFor, batchDeleter) {
         this.apiFactory = apiFactory
     }
 
@@ -353,7 +358,7 @@ class UploadManager(
             stagedSourcesByKey[file.key] ?: initialSources[file.key] ?: sourceFor(file)
 
         val sharedPreps = sortedFiles.associate { it.key to SharedFilePrep() }
-        val confirmedExactByTarget = HashMap<String, MutableSet<String>>(activeTargets.size)
+        val outcomesByTarget = HashMap<String, Map<String, FileOutcome>>(activeTargets.size)
         val batchStart = System.nanoTime()
 
         try {
@@ -383,7 +388,7 @@ class UploadManager(
                             sharedPreps = sharedPreps,
                         )
                         _targetResults.add(targetRes.summary)
-                        confirmedExactByTarget[accountId] = targetRes.confirmedExactKeys
+                        outcomesByTarget[accountId] = targetRes.outcomesByKey
                         val tSnap = tracker.files
                         finishedTargetSummaries[accountId] = TargetUploadSummary(
                             accountId = accountId,
@@ -408,18 +413,45 @@ class UploadManager(
                 }
             }
 
-            // Multi-target delete-after-upload: delete ONLY if EVERY target for that file confirmed commit or exact SHA-1 match.
-            if (deleteAfter && multiTarget && !cancelled) {
+            // Deferred delete-after-upload (multi-target runs and/or batch camera deleter):
+            // gate every candidate through the pure DeletePolicy before deleting.
+            val deferredDelete = multiTarget || batchDeleter != null
+            if (deleteAfter && deferredDelete && !cancelled) {
+                val eligible = mutableListOf<Pair<DjiFile, MediaSource>>()
                 for (file in sortedFiles) {
                     val expectingTargets = activeTargets.filter { it.fileKeys == null || file.key in it.fileKeys }
-                    val allConfirmed = expectingTargets.isNotEmpty() && expectingTargets.all { t ->
-                        file.key in (confirmedExactByTarget[t.credential.accountId] ?: emptySet())
-                    }
-                    if (!allConfirmed) continue
+                    if (expectingTargets.isEmpty()) continue
+                    val outcomes = expectingTargets.mapNotNull { t -> outcomesByTarget[t.credential.accountId]?.get(file.key) }
                     val source = resolveSourceForTarget(file)
-                    val aggFp = FileProgress(file.key, file.displayName, source.sizeBytes, source.sizeBytes, status = UploadStatus.COMPLETED, message = "Uploaded")
-                    deleteOriginal(source, aggFp, progress)
-                    deletedAggregateInfo[file.key] = aggFp.deleted to aggFp.message
+                    val evidence = buildBatchDeleteEvidence(expectingTargets.size, outcomes, source)
+                    when (val decision = DeletePolicy.evaluate(evidence)) {
+                        DeleteDecision.Allow -> eligible += file to source
+                        is DeleteDecision.Keep -> {
+                            if (evidence.status == UploadStatus.COMPLETED || evidence.status == UploadStatus.SKIPPED) {
+                                recordDeleteKept(file, multiTarget, trackers, decision.reason)
+                            }
+                        }
+                    }
+                }
+
+                if (eligible.isNotEmpty()) {
+                    val deleter = batchDeleter
+                    if (deleter != null) {
+                        val errors = runCatching { deleter(eligible.map { it.first }) }
+                            .getOrElse { e ->
+                                val msg = e.message ?: "Delete failed"
+                                eligible.associate { (f, _) -> f.key to msg }
+                            }
+                        for ((file, source) in eligible) {
+                            val err = if (errors.containsKey(file.key)) errors[file.key] else "Delete result missing"
+                            applyDeleteOutcome(file, source, multiTarget, trackers, err)
+                        }
+                    } else {
+                        for ((file, source) in eligible) {
+                            val err = source.delete()
+                            applyDeleteOutcome(file, source, multiTarget, trackers, err)
+                        }
+                    }
                 }
             }
         } finally {
@@ -435,9 +467,101 @@ class UploadManager(
         _events.value = UploadEvent.UploadDone
     }
 
+    private fun buildBatchDeleteEvidence(
+        expectedTargetCount: Int,
+        outcomes: List<FileOutcome>,
+        source: MediaSource,
+    ): DeleteEvidence {
+        val status = when {
+            outcomes.any { it.status == UploadStatus.ERROR } -> UploadStatus.ERROR
+            outcomes.any { it.status == UploadStatus.CANCELLED } -> UploadStatus.CANCELLED
+            outcomes.any { it.status == UploadStatus.REJECTED } -> UploadStatus.REJECTED
+            outcomes.size < expectedTargetCount -> UploadStatus.CANCELLED
+            outcomes.any { it.status == UploadStatus.COMPLETED } -> UploadStatus.COMPLETED
+            outcomes.any { it.status == UploadStatus.SKIPPED } -> UploadStatus.SKIPPED
+            else -> UploadStatus.PENDING
+        }
+        val allConfirmed = outcomes.size == expectedTargetCount && outcomes.all { it.confirmedExact }
+        return DeleteEvidence(
+            status = status,
+            uploadedAndCommitted = outcomes.any { it.uploadedAndCommitted },
+            exactSha1Matched = outcomes.any { it.exactSha1Matched },
+            matchedByHistoryOnly = outcomes.any { it.matchedByHistoryOnly },
+            allTargetsConfirmedExact = allConfirmed,
+            mayHaveLostLocation = source.mayHaveLostLocation,
+            knownStrippedGps = source.knownStrippedGps,
+            originalHidden = source.originalHidden,
+            hasLocationPermission = OriginalMedia.hasLocationPermission(context),
+        )
+    }
+
+    private fun recordDeleteKept(
+        file: DjiFile,
+        multiTarget: Boolean,
+        trackers: List<Pair<UploadTarget, ProgressTracker>>,
+        reason: String,
+    ) {
+        if (multiTarget) {
+            val done = trackers.firstNotNullOfOrNull { (_, t) -> t.files[file.key]?.message?.takeIf { it.isNotEmpty() } } ?: "Uploaded"
+            deletedAggregateInfo[file.key] = false to "$done • original kept: $reason"
+        } else {
+            val fp = trackers.firstOrNull()?.second?.files?.get(file.key) ?: return
+            val done = fp.message.ifEmpty { "Uploaded" }
+            fp.message = "$done • original kept: $reason"
+        }
+    }
+
+    private fun applyDeleteOutcome(
+        file: DjiFile,
+        source: MediaSource,
+        multiTarget: Boolean,
+        trackers: List<Pair<UploadTarget, ProgressTracker>>,
+        err: String?,
+    ) {
+        val where = if (file.cameraPath != null || source.key.startsWith("camera:")) "camera" else "phone"
+        if (multiTarget) {
+            val done = trackers.firstNotNullOfOrNull { (_, t) -> t.files[file.key]?.message?.takeIf { it.isNotEmpty() } } ?: "Uploaded"
+            if (err == null) {
+                progress.incDeleted()
+                deletedAggregateInfo[file.key] = true to "$done • deleted from $where"
+                evictThumb(file, source)
+            } else {
+                Log.w("UploadManager", "delete-after failed: $err")
+                deletedAggregateInfo[file.key] = false to "$done • original kept: $err"
+            }
+        } else {
+            val tracker = trackers.firstOrNull()?.second ?: progress
+            val fp = tracker.files[file.key] ?: return
+            val done = fp.message.ifEmpty { "Uploaded" }
+            if (err == null) {
+                fp.deleted = true
+                tracker.incDeleted()
+                if (tracker !== progress) progress.incDeleted()
+                fp.message = "$done • deleted from $where"
+                evictThumb(file, source)
+            } else {
+                Log.w("UploadManager", "delete-after failed: $err")
+                fp.message = "$done • original kept: $err"
+            }
+        }
+    }
+
+    private fun evictThumb(file: DjiFile?, source: MediaSource) {
+        (context.applicationContext as? com.gpic.android.GpicApp)?.imageLoader?.let { loader ->
+            com.gpic.android.data.thumb.evict(
+                loader,
+                source.key,
+                source.lastModifiedMs,
+                source.thumbUri,
+                file?.cameraThumbPath,
+                file?.cameraStorage ?: 0,
+            )
+        }
+    }
+
     private data class TargetRunOutput(
         val summary: TargetUploadResult,
-        val confirmedExactKeys: MutableSet<String>,
+        val outcomesByKey: Map<String, FileOutcome>,
         val rejected: Int,
     )
 
@@ -453,7 +577,7 @@ class UploadManager(
         val cred = target.credential
         val accountId = cred.accountId
         val targetResultsList = mutableListOf<UploadResult>()
-        val confirmedExactKeys = mutableSetOf<String>()
+        val outcomesByKey = HashMap<String, FileOutcome>(targetFiles.size)
         var targetError: String? = null
 
         if (cancelled) {
@@ -461,6 +585,7 @@ class UploadManager(
                 val fp = tracker.get(file.key)
                 val res = cancelledResult(file.key, file.displayName, fp, tracker)
                 targetResultsList += res
+                outcomesByKey[file.key] = FileOutcome(res, status = UploadStatus.CANCELLED, confirmedExact = false)
                 _events.value = UploadEvent.FileResult(res)
             }
             emitProgress()
@@ -474,7 +599,7 @@ class UploadManager(
                     failed = 0,
                     error = "Cancelled",
                 ),
-                confirmedExactKeys = confirmedExactKeys,
+                outcomesByKey = outcomesByKey,
                 rejected = 0,
             )
         }
@@ -498,6 +623,7 @@ class UploadManager(
                 if (multiTarget) progress.incFailed()
                 val res = UploadResult(file.key, file.displayName, false, error = msg)
                 targetResultsList += res
+                outcomesByKey[file.key] = FileOutcome(res, status = UploadStatus.ERROR, confirmedExact = false)
                 _events.value = UploadEvent.FileResult(res)
             }
             emitProgress()
@@ -511,7 +637,7 @@ class UploadManager(
                     failed = targetFiles.size,
                     error = targetError,
                 ),
-                confirmedExactKeys = confirmedExactKeys,
+                outcomesByKey = outcomesByKey,
                 rejected = 0,
             )
         }
@@ -577,7 +703,7 @@ class UploadManager(
                             if (outcome != null) {
                                 synchronized(targetResultsList) {
                                     targetResultsList += outcome.result
-                                    if (outcome.confirmedExact) confirmedExactKeys += source.key
+                                    outcomesByKey[source.key] = outcome
                                 }
                                 _events.value = UploadEvent.FileResult(outcome.result)
                             }
@@ -622,7 +748,9 @@ class UploadManager(
                     fp.message = "Cancelled"
                 }
                 val err = fp.error ?: if (fp.status == UploadStatus.CANCELLED) "Cancelled" else "Failed"
-                targetResultsList += UploadResult(file.key, file.displayName, false, error = err)
+                val res = UploadResult(file.key, file.displayName, false, error = err)
+                targetResultsList += res
+                outcomesByKey[file.key] = FileOutcome(res, status = fp.status, confirmedExact = false)
             }
         }
 
@@ -644,7 +772,7 @@ class UploadManager(
                 failed = failedCount,
                 error = targetError,
             ),
-            confirmedExactKeys = confirmedExactKeys,
+            outcomesByKey = outcomesByKey,
             rejected = tracker.rejected,
         )
     }
@@ -696,12 +824,29 @@ class UploadManager(
         tracker.incSkipped()
         if (multiTarget) progress.incSkipped()
         val exactMatch = why == ALREADY_IN_LIBRARY
-        // Single-target deletes immediately; multi-target defers delete until ALL targets confirm.
-        if (deleteAfter && !multiTarget && exactMatch) deleteOriginal(source, fp, tracker)
+        val historyOnly = !exactMatch
+        // Single-target without a batch deleter deletes immediately; multi-target and batch-deleter defer until all targets confirm.
+        if (deleteAfter && !multiTarget && batchDeleter == null) {
+            val evidence = DeleteEvidence(
+                status = UploadStatus.SKIPPED,
+                uploadedAndCommitted = false,
+                exactSha1Matched = exactMatch,
+                matchedByHistoryOnly = historyOnly,
+                allTargetsConfirmedExact = exactMatch,
+                mayHaveLostLocation = source.mayHaveLostLocation,
+                knownStrippedGps = source.knownStrippedGps,
+                originalHidden = source.originalHidden,
+                hasLocationPermission = OriginalMedia.hasLocationPermission(context),
+            )
+            deleteOriginal(source, fp, tracker, evidence)
+        }
         emitProgress()
         return FileOutcome(
             result = UploadResult(source.key, source.displayName, true, mediaKey, skipped = true),
+            status = UploadStatus.SKIPPED,
             confirmedExact = exactMatch,
+            exactSha1Matched = exactMatch,
+            matchedByHistoryOnly = historyOnly,
         )
     }
 
@@ -713,24 +858,23 @@ class UploadManager(
         if (!source.mayHaveLostLocation) checked.record(source.key, source.sizeBytes, source.lastModifiedMs, mediaKey)
     }
 
-    private fun deleteOriginal(source: MediaSource, fp: FileProgress, tracker: ProgressTracker) {
+    private fun deleteOriginal(source: MediaSource, fp: FileProgress, tracker: ProgressTracker, evidence: DeleteEvidence) {
         val done = fp.message.ifEmpty { "Uploaded" }
-        if (source.mayHaveLostLocation) {
-            fp.message = "$done • original kept: " + if (source.originalHidden) "it's the only copy with the location"
-            else if (OriginalMedia.hasLocationPermission(context))
-                "Android didn't hand GPic the original, so its location may not have uploaded"
-            else "allow GPic photo and video access so it can read the location"
-            return
+        when (val decision = DeletePolicy.evaluate(evidence)) {
+            is DeleteDecision.Keep -> {
+                fp.message = "$done • original kept: ${decision.reason}"
+                return
+            }
+            DeleteDecision.Allow -> Unit
         }
         val err = source.delete()
+        val where = if (source.key.startsWith("camera:")) "camera" else "phone"
         if (err == null) {
             fp.deleted = true
             tracker.incDeleted()
             if (tracker !== progress) progress.incDeleted()
-            fp.message = "$done • deleted from phone"
-            (context.applicationContext as? com.gpic.android.GpicApp)?.imageLoader?.let { loader ->
-                com.gpic.android.data.thumb.evict(loader, source.key, source.lastModifiedMs, source.thumbUri)
-            }
+            fp.message = "$done • deleted from $where"
+            evictThumb(null, source)
             return
         }
         Log.w("UploadManager", "delete-after failed: $err")
@@ -739,7 +883,16 @@ class UploadManager(
 
     private data class FileOutcome(
         val result: UploadResult,
-        val confirmedExact: Boolean,
+        val status: UploadStatus = when {
+            result.success -> UploadStatus.COMPLETED
+            result.rejected -> UploadStatus.REJECTED
+            result.error == "Cancelled" -> UploadStatus.CANCELLED
+            else -> UploadStatus.ERROR
+        },
+        val confirmedExact: Boolean = false,
+        val uploadedAndCommitted: Boolean = false,
+        val exactSha1Matched: Boolean = false,
+        val matchedByHistoryOnly: Boolean = false,
     )
 
     private suspend fun uploadOne(
@@ -997,9 +1150,27 @@ class UploadManager(
                 tracker.incRelocated()
                 if (multiTarget) progress.incRelocated()
             }
-            if (deleteAfter && !multiTarget) deleteOriginal(source, fp, tracker)
+            if (deleteAfter && !multiTarget && batchDeleter == null) {
+                val evidence = DeleteEvidence(
+                    status = UploadStatus.COMPLETED,
+                    uploadedAndCommitted = true,
+                    exactSha1Matched = false,
+                    matchedByHistoryOnly = false,
+                    allTargetsConfirmedExact = true,
+                    mayHaveLostLocation = source.mayHaveLostLocation,
+                    knownStrippedGps = source.knownStrippedGps,
+                    originalHidden = source.originalHidden,
+                    hasLocationPermission = OriginalMedia.hasLocationPermission(context),
+                )
+                deleteOriginal(source, fp, tracker, evidence)
+            }
             emitProgress()
-            return FileOutcome(UploadResult(source.key, source.displayName, true, mediaKey), confirmedExact = true)
+            return FileOutcome(
+                result = UploadResult(source.key, source.displayName, true, mediaKey),
+                status = UploadStatus.COMPLETED,
+                confirmedExact = true,
+                uploadedAndCommitted = true,
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: com.gpic.android.data.api.RejectedByPhotosException) {
@@ -1007,7 +1178,7 @@ class UploadManager(
             checked.recordRejected(source.key, size, source.lastModifiedMs)
             return rejected(source, fp, tracker, multiTarget, "Google Photos didn't accept this file (it doesn't take WhatsApp stickers, for example). It won't be sent again")
         } catch (e: Exception) {
-            if (cancelled) return FileOutcome(cancelledResult(source.key, source.displayName, fp, tracker), confirmedExact = false)
+            if (cancelled) return FileOutcome(cancelledResult(source.key, source.displayName, fp, tracker), status = UploadStatus.CANCELLED, confirmedExact = false)
             fp.status = UploadStatus.ERROR
             fp.message = hint403(cred, e.message, phase.name)
             fp.error = e.message
@@ -1015,7 +1186,7 @@ class UploadManager(
             if (multiTarget) progress.incFailed()
             emitProgress()
             Log.e("UploadManager", "Upload failed ${source.displayName} at $phase: ${e.message}", e)
-            return FileOutcome(UploadResult(source.key, source.displayName, false, error = e.message ?: "Failed"), confirmedExact = false)
+            return FileOutcome(UploadResult(source.key, source.displayName, false, error = e.message ?: "Failed"), status = UploadStatus.ERROR, confirmedExact = false)
         }
     }
 
@@ -1033,7 +1204,7 @@ class UploadManager(
         if (multiTarget) progress.incRejected()
         emitProgress()
         Log.i("UploadManager", "${source.displayName}: not accepted by Google Photos")
-        return FileOutcome(UploadResult(source.key, source.displayName, false, error = why, rejected = true), confirmedExact = false)
+        return FileOutcome(UploadResult(source.key, source.displayName, false, error = why, rejected = true), status = UploadStatus.REJECTED, confirmedExact = false)
     }
 
     private fun cancelledResult(key: String, displayName: String, fp: FileProgress, @Suppress("UNUSED_PARAMETER") tracker: ProgressTracker): UploadResult {

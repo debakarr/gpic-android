@@ -33,6 +33,7 @@ import com.gpic.android.camera.osmosis.duml.DjiMessage
 import com.gpic.android.camera.osmosis.duml.OsmoCommands
 import com.gpic.android.camera.osmosis.duml.DjiPairMessagePayload
 import com.gpic.android.camera.osmosis.net.CameraNet
+import com.gpic.android.data.dji.DjiFile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -346,13 +347,16 @@ class CameraLink(context: Context) {
     // ---- datalink + listing ------------------------------------------------------------------------
 
     @Volatile private var session: MediaSession? = null
+    @Volatile private var activeModel: CameraModel? = null
+    private val deleteLock = Any()
 
     private fun openSession(gen: Int, rejoin: Boolean = false) {
         val cam = camera ?: return
         if (rejoin) {
             // Keep the file list the UI already has; just re-establish the datalink + keepalive.
             session?.let { runCatching { it.close() } }
-            val s = CameraSession(::log, cam.model.datalinkPort, cam.model.tcpPoke)
+            val model = activeModel ?: cam.model
+            val s = CameraSession(::log, model.datalinkPort, model.tcpPoke)
             session = s
             runCatching { s.fetchFileList(CAMERA_IP) }
             if (gen == generation) s.startKeepAlive()
@@ -367,14 +371,17 @@ class CameraLink(context: Context) {
             session = s
             return s to runCatching { s.fetchFileList(CAMERA_IP) }.getOrElse { log("datalink error: ${it.message}"); emptyList() }
         }
-        var (s, files) = open(cam.model)
+        var chosenModel = cam.model
+        var (s, files) = open(chosenModel)
         if (!s.handshakeOk && gen == generation) {
             runCatching { s.close() }
-            val alt = open(cam.model.alternate())
+            chosenModel = cam.model.alternate()
+            val alt = open(chosenModel)
             s = alt.first; files = alt.second
         }
         if (gen != generation) { runCatching { s.close() }; return }
         if (!s.handshakeOk) { main.post { fail("Camera WiFi joined, but it didn't answer the file-list request.") }; return }
+        activeModel = chosenModel
         // The newest page is ~45 files; walk older pages so the whole card is offered.
         val all = files.toMutableList()
         var pages = 0
@@ -518,6 +525,75 @@ class CameraLink(context: Context) {
         } == true
     }
 
+    /**
+     * Deletes [files] from the connected camera in playback mode, then re-lists affected folders
+     * to verify absence. Never retries a timed-out handle (handles can be reused by firmware).
+     * Returns a map from [DjiFile.key] to error message (`null` = verified deleted). Blocking.
+     */
+    fun delete(files: List<DjiFile>): Map<String, String?> = synchronized(deleteLock) {
+        val deleteSession = object : CameraDeleteSession {
+            override val isConnected: Boolean
+                get() = cameraNetwork != null && session != null && _state.value is CameraState.Ready
+
+            override fun deleteHandles(storage: Int, handles: List<Long>): Int? {
+                val s = session ?: return null
+                log("delete: storage=$storage handles=${handles.joinToString { "0x%08x".format(it) }}")
+                return runCatching { s.deleteFiles(handles) }.getOrElse {
+                    log("delete error: ${it.message}")
+                    null
+                }
+            }
+
+            override fun listFiles(): List<CameraFile>? = refreshFileList()
+        }
+        CameraDeleter(deleteSession).delete(files)
+    }
+
+    /**
+     * Re-lists all files from the connected camera and updates [state] with the refreshed list.
+     * Returns `null` if disconnected or if the camera did not answer. Blocking.
+     */
+    fun refreshFileList(): List<CameraFile>? = synchronized(deleteLock) {
+        val cam = camera ?: return null
+        if (cameraNetwork == null) return null
+        val gen = generation
+        val model = activeModel ?: cam.model
+        session?.let { runCatching { it.close() } }
+        val s = CameraSession(::log, model.datalinkPort, model.tcpPoke)
+        session = s
+        val firstPage = runCatching { s.fetchFileList(CAMERA_IP) }.getOrElse {
+            log("datalink: refresh list error: ${it.message}")
+            return null
+        }
+        if (gen != generation) {
+            runCatching { s.close() }
+            return null
+        }
+        if (!s.handshakeOk) {
+            runCatching { s.close() }
+            return null
+        }
+        val all = firstPage.toMutableList()
+        var pages = 0
+        while (s.moreAvailable && pages++ < MAX_PAGES && gen == generation) {
+            val more = runCatching { s.fetchNextPage() }.getOrElse { emptyList() }
+            if (more.isEmpty()) break
+            all += more
+        }
+        s.startKeepAlive()
+        val placed = all.filter { !it.isIndexed }.map { it.copy(storage = storageFor(it)) }
+            .distinctBy { "${it.storage}:${it.path}" }
+        val resolved = placed.map { f ->
+            if (f.sizeBytes > 0 || gen != generation) f
+            else f.copy(sizeBytes = fileSize(PathAddressing.byPath(f.storage, f.path), 0))
+        }
+        log("datalink: refreshed ${resolved.size} files")
+        if (gen == generation) {
+            _state.value = CameraState.Ready(cam, resolved, hasInternet())
+        }
+        resolved
+    }
+
     // ---- teardown ----------------------------------------------------------------------------------
 
     fun disconnect() {
@@ -526,6 +602,7 @@ class CameraLink(context: Context) {
         stopBleKeepalive()
         session?.let { s -> Thread { runCatching { s.close() } }.start() }
         session = null
+        activeModel = null
         gatt?.let { runCatching { it.disconnect() }; runCatching { it.close() } }
         gatt = null
         netCallback?.let { runCatching { cm.unregisterNetworkCallback(it) } }

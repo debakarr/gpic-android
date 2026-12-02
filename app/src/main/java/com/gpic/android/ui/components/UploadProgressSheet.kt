@@ -414,7 +414,9 @@ internal fun UploadProgressCountsRow(state: UploadUiState, modifier: Modifier = 
             CountChip(Icons.Default.Cancel, "${state.cancelled} cancelled", MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (state.deleted > 0) {
-            CountChip(Icons.Default.DeleteSweep, "${state.deleted} deleted", MaterialTheme.colorScheme.secondary)
+            val fromCamera = state.items.any { it.file.cameraPath != null }
+            val deletedLabel = if (fromCamera) "${state.deleted} deleted from camera" else "${state.deleted} deleted"
+            CountChip(Icons.Default.DeleteSweep, deletedLabel, MaterialTheme.colorScheme.secondary)
         }
         if (state.relocated > 0) {
             CountChip(Icons.Default.LocationOn, "${state.relocated} with location", MaterialTheme.colorScheme.tertiary)

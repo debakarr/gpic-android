@@ -40,6 +40,7 @@ import com.gpic.android.data.progress.UploadUiState
 import com.gpic.android.data.progress.buildUploadUiState
 import com.gpic.android.data.stats.LiveStats
 import com.gpic.android.data.stats.SystemStatsCollector
+import com.gpic.android.data.upload.LocalFileSource
 import com.gpic.android.data.upload.MediaSource
 import com.gpic.android.data.upload.TargetUploadResult
 import com.gpic.android.data.upload.UploadManager
@@ -181,6 +182,7 @@ class HomeViewModel(
 
     private var uploadManager: UploadManager? = null
     private var lastRunTargets: List<UploadTarget> = emptyList()
+    private var lastRunDeleteAfter: Boolean? = null
     private val prefs = context.getSharedPreferences("gpic_prefs", Context.MODE_PRIVATE)
     /** Free-up-space folder contents (unfiltered) and photo EXIF dates read so far (-1 = none). */
     private var cleanupAll: List<DjiFile> = emptyList()
@@ -410,13 +412,13 @@ class HomeViewModel(
         _state.update { it.copy(libraryMessage = null) }
     }
 
-    fun uploadSelected(targets: List<UploadTarget>? = null) {
+    fun uploadSelected(targets: List<UploadTarget>? = null, deleteAfterOverride: Boolean? = null) {
         val sel = _selection.value
         if (sel.isEmpty()) return
         val chosen = _state.value.files.filter { it.key in sel }
         if (chosen.isEmpty()) return
         clearSelection()
-        startUpload(only = chosen, targets = targets)
+        startUpload(only = chosen, targets = targets, deleteAfterOverride = deleteAfterOverride)
     }
 
     fun retrySelected() {
@@ -786,11 +788,21 @@ class HomeViewModel(
         if (retryTargets.isEmpty()) return
         val retryKeys = retryTargets.flatMapTo(HashSet()) { it.fileKeys ?: failed.map { f -> f.key } }
         val filesToRetry = failed.filter { it.key in retryKeys }
-        startUpload(filesToRetry, isCleanup = _state.value.runIsCleanup, targets = retryTargets)
+        startUpload(
+            filesToRetry,
+            isCleanup = _state.value.runIsCleanup,
+            targets = retryTargets,
+            deleteAfterOverride = lastRunDeleteAfter,
+        )
     }
 
-    fun startCameraUpload(targets: List<UploadTarget>? = null) =
-        startUpload(_state.value.cameraFilteredFiles, isCleanup = false, targets = targets)
+    fun startCameraUpload(targets: List<UploadTarget>? = null, deleteAfterOverride: Boolean? = null) =
+        startUpload(
+            _state.value.cameraFilteredFiles,
+            isCleanup = false,
+            targets = targets,
+            deleteAfterOverride = deleteAfterOverride,
+        )
 
     fun dismissUploadBar() {
         if (_state.value.uploadRunning) return
@@ -848,6 +860,7 @@ class HomeViewModel(
         only: List<DjiFile>? = null,
         isCleanup: Boolean = _state.value.source == Source.CLEANUP,
         targets: List<UploadTarget>? = null,
+        deleteAfterOverride: Boolean? = null,
     ) {
         if (_state.value.uploadRunning) return
         val files = (only ?: _state.value.files).sortedBy { it.sizeBytes }
@@ -856,7 +869,9 @@ class HomeViewModel(
             ?: credentialStore.getActiveCredential()?.let { listOf(UploadTarget(it)) }
             ?: return
         lastRunTargets = activeTargets
+        lastRunDeleteAfter = deleteAfterOverride
         val cfg = credentialStore.loadConfig()
+        val effectiveDeleteAfter = deleteAfterOverride ?: cfg.deleteAfterUpload
         val fromCamera = files.any { it.cameraPath != null }
         val cleanupRun = !fromCamera && isCleanup
         val totalPlannedFiles = activeTargets.sumOf { t -> t.fileKeys?.let { keys -> files.count { it.key in keys } } ?: files.size }
@@ -901,11 +916,12 @@ class HomeViewModel(
             }
             try {
                 when {
-                    fromCamera && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> uploadFromCamera(files, cfg, activeTargets)
+                    fromCamera && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ->
+                        uploadFromCamera(files, cfg, activeTargets, deleteAfter = effectiveDeleteAfter)
                     // Free up space always deletes what made it (never on a name-only match; see UploadManager).
                     cleanupRun -> finishCleanup(runUploads(files, cfg, activeTargets, deleteAfter = true))
                     else -> {
-                        runUploads(files, cfg, activeTargets)
+                        runUploads(files, cfg, activeTargets, deleteAfter = effectiveDeleteAfter)
                         val relocatedCount = _state.value.runProgressMap.values.count { it.staleKey != null }
                         if (relocatedCount > 0) notice(staleCopiesNote(relocatedCount))
                     }
@@ -938,6 +954,7 @@ class HomeViewModel(
         targets: List<UploadTarget>,
         sourceFor: ((DjiFile) -> MediaSource)? = null,
         deleteAfter: Boolean = cfg.deleteAfterUpload,
+        batchDeleter: ((List<DjiFile>) -> Map<String, String?>)? = null,
     ): Map<String, FileProgress> = coroutineScope {
         resetProgressTracking()
         val mgr = UploadManager(
@@ -948,6 +965,7 @@ class HomeViewModel(
             useQuota = cfg.useQuota,
             deleteAfter = deleteAfter,
             sourceFor = sourceFor ?: { it.defaultSource(context) },
+            batchDeleter = batchDeleter,
         )
         uploadManager = mgr
         if (batchCancelled) mgr.cancel()
@@ -1009,17 +1027,37 @@ class HomeViewModel(
     // ---- camera over WiFi ------------------------------------------------------------------------
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private suspend fun uploadFromCamera(files: List<DjiFile>, cfg: AppConfig, targets: List<UploadTarget>) {
+    private suspend fun uploadFromCamera(
+        files: List<DjiFile>,
+        cfg: AppConfig,
+        targets: List<UploadTarget>,
+        deleteAfter: Boolean,
+    ) {
         val link = cameraLink!!
         // Local copies from an earlier attempt: just upload them.
-        if (files.all { it.file != null }) return finishStagedUpload(link, files, cfg, targets)
-        val files = checkCameraSizes(link, files)
+        if (files.all { it.file != null }) return finishStagedUpload(link, files, cfg, targets, deleteAfter)
+        val sizedFiles = checkCameraSizes(link, files)
         val canStream = link.state.value is CameraState.Ready && link.hasInternet()
         val multiTarget = targets.size > 1
         if (cfg.cameraStream && canStream && !multiTarget) {
             notice("Streaming from the camera to Google Photos")
-            // Deleting on the camera over WiFi isn't implemented: never claim to have done it.
-            runUploads(files, cfg, targets, sourceFor = { CameraHttpSource(link, it) { batchCancelled } }, deleteAfter = false)
+            val deleter: ((List<DjiFile>) -> Map<String, String?>)? = if (deleteAfter) {
+                { eligible ->
+                    notice("Deleting ${plural(eligible.size, "verified file")} from the camera…")
+                    link.delete(eligible)
+                }
+            } else null
+            val result = runUploads(
+                sizedFiles,
+                cfg,
+                targets,
+                sourceFor = { CameraHttpSource(link, it) { batchCancelled } },
+                deleteAfter = deleteAfter,
+                batchDeleter = deleter,
+            )
+            if (deleteAfter) {
+                finishCameraDeletion(link, sizedFiles, result)
+            }
             return
         }
         if (link.state.value !is CameraState.Ready) return notice("Camera disconnected — reconnect to download")
@@ -1028,9 +1066,9 @@ class HomeViewModel(
         } else if (cfg.cameraStream) {
             notice("No internet while on the camera's WiFi — downloading to the phone first instead")
         }
-        val staged = stageFromCamera(link, files) ?: return
+        val staged = stageFromCamera(link, sizedFiles) ?: return
         if (batchCancelled || staged.isEmpty()) return
-        finishStagedUpload(link, staged, cfg, targets)
+        finishStagedUpload(link, staged, cfg, targets, deleteAfter)
     }
 
     fun disconnectCamera() {
@@ -1065,17 +1103,41 @@ class HomeViewModel(
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private suspend fun finishStagedUpload(link: CameraLink, staged: List<DjiFile>, cfg: AppConfig, targets: List<UploadTarget>) {
-        // Leave the camera's WiFi so the phone can get back online (most phones can't do both).
-        link.disconnect()
-        notice("Downloaded ${staged.size} files. Waiting for internet…")
-        if (!awaitInternet()) {
-            _state.update { it.copy(cameraRan = false) }
-            notice("No internet after leaving the camera's WiFi. Downloaded files are kept — tap Upload when online.")
-            return
+    private suspend fun finishStagedUpload(
+        link: CameraLink,
+        staged: List<DjiFile>,
+        cfg: AppConfig,
+        targets: List<UploadTarget>,
+        deleteAfter: Boolean,
+    ) {
+        // Stay on camera WiFi only when we need to delete from the camera AND already have mobile-data internet.
+        val stayConnectedForDelete = deleteAfter && link.state.value is CameraState.Ready && link.hasInternet()
+        if (!stayConnectedForDelete) {
+            // Leave the camera's WiFi so the phone can get back online (most phones can't do both).
+            link.disconnect()
+            notice("Downloaded ${staged.size} files. Waiting for internet…")
+            if (!awaitInternet()) {
+                _state.update { it.copy(cameraRan = false) }
+                notice("No internet after leaving the camera's WiFi. Downloaded files are kept — tap Upload when online.")
+                return
+            }
         }
         notice(null)
-        val result = runUploads(staged, cfg, targets, deleteAfter = false)
+        val result = if (stayConnectedForDelete) {
+            runUploads(
+                staged,
+                cfg,
+                targets,
+                sourceFor = { f -> LocalFileSource(f, f.file!!, deleteFile = false) },
+                deleteAfter = true,
+                batchDeleter = { eligible ->
+                    notice("Deleting ${plural(eligible.size, "verified file")} from the camera…")
+                    link.delete(eligible)
+                },
+            )
+        } else {
+            runUploads(staged, cfg, targets, deleteAfter = false)
+        }
         // Free phone storage for everything that made it to EVERY selected target; keep failures for a retry.
         // Refused files would only be refused again, so their downloads go too.
         val targetResults = _state.value.targetResults
@@ -1095,9 +1157,68 @@ class HomeViewModel(
         }
         stager().clean(done)
         refreshStaged()
-        val left = _state.value.cameraFiles.filter { f -> done.none { it.key == f.key } }
-        _state.update { it.copy(cameraFiles = left) }
-        if (left.isNotEmpty()) notice("${left.size} files not uploaded yet; downloaded copies are kept for a retry.")
+        if (stayConnectedForDelete) {
+            finishCameraDeletion(link, staged, result, extraCleaned = done)
+        } else {
+            val left = _state.value.cameraFiles.filter { f -> done.none { it.key == f.key } }
+            _state.update { it.copy(cameraFiles = left) }
+            val parts = buildList {
+                if (deleteAfter && done.isNotEmpty()) {
+                    add("Camera originals were kept because the phone left camera WiFi to reach the internet.")
+                }
+                if (left.isNotEmpty()) {
+                    add("${left.size} files not uploaded yet; downloaded copies are kept for a retry.")
+                }
+            }
+            if (parts.isNotEmpty()) notice(parts.joinToString(" "))
+        }
+    }
+
+    /**
+     * After a delete-enabled WiFi camera run: clean staged copies, evict deleted thumbnails,
+     * sync the refreshed camera list, and surface a clear deletion summary.
+     */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun finishCameraDeletion(
+        link: CameraLink,
+        attempted: List<DjiFile>,
+        result: Map<String, FileProgress>,
+        extraCleaned: List<DjiFile> = emptyList(),
+    ) {
+        val deletedFiles = attempted.filter { result[it.key]?.deleted == true }
+        val deletedKeys = deletedFiles.mapTo(HashSet()) { it.key }
+        if (deletedFiles.isNotEmpty()) {
+            stager().clean(deletedFiles)
+            refreshStaged()
+            (context.applicationContext as? com.gpic.android.GpicApp)?.imageLoader?.let { loader ->
+                deletedFiles.forEach { f ->
+                    com.gpic.android.data.thumb.evict(
+                        loader, f.key, f.lastModified, f.thumbUri, f.cameraThumbPath, f.cameraStorage,
+                    )
+                }
+            }
+        }
+        val cleanedKeys = (deletedFiles + extraCleaned).mapTo(HashSet()) { it.key }
+        val refreshed = (link.state.value as? CameraState.Ready)?.files?.map(::toDjiFile)
+        _state.update { st ->
+            val updatedFiles = if (refreshed != null) {
+                val stagedByKey = st.cameraFiles.filter { it.file != null && it.key !in cleanedKeys }.associateBy { it.key }
+                refreshed.map { f ->
+                    stagedByKey[f.key]?.let { prev -> f.copy(file = prev.file, thumbUri = prev.thumbUri) } ?: f
+                }
+            } else {
+                st.cameraFiles.filter { it.key !in deletedKeys }
+            }
+            st.copy(cameraFiles = updatedFiles)
+        }
+        val deletedCount = deletedFiles.size
+        val keptCount = attempted.size - deletedCount
+        val summary = when {
+            deletedCount > 0 && keptCount == 0 -> "$deletedCount deleted from camera"
+            deletedCount > 0 && keptCount > 0 -> "$deletedCount deleted from camera • $keptCount kept"
+            else -> "0 deleted from camera — see each file for why."
+        }
+        notice(summary)
     }
 
     private fun stagingDir() = File(context.getExternalFilesDir(null) ?: context.filesDir, "camera-staging")
@@ -1210,8 +1331,11 @@ class HomeViewModel(
             lastModified = ms,
             cameraPath = f.path,
             cameraStorage = f.storage,
+            cameraHandle = f.handle,
+            cameraCmdHandle = f.cmdHandle,
             takenMs = ms,
             durationMs = f.durationSec * 1000L,
+            group = f.path.substringBeforeLast('/', "").ifEmpty { null },
             cameraThumbPath = f.thumbPath.takeIf { it.isNotBlank() },
         )
     }
