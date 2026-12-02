@@ -52,6 +52,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.gpic.android.GpicApp
 import com.gpic.android.data.auth.AppConfig
+import com.gpic.android.data.auth.Credential
 import com.gpic.android.data.cleanup.AgeRule
 import com.gpic.android.data.cleanup.AgeUnit
 import com.gpic.android.data.dji.DjiFile
@@ -62,9 +63,15 @@ import com.gpic.android.data.progress.UploadStatus
 import com.gpic.android.data.thumb.DEFAULT_THUMB_SIZE_PX
 import com.gpic.android.data.thumb.ThumbRequest
 import com.gpic.android.data.thumb.isRawOrUnsupported
+import com.gpic.android.data.upload.UploadTarget
 import com.gpic.android.data.upload.UriSource
+import com.gpic.android.ui.components.AccountModalSheet
+import com.gpic.android.ui.components.RemoveAccountDialog
 import com.gpic.android.ui.components.StatusCard
 import com.gpic.android.ui.components.StatusCardState
+import com.gpic.android.ui.components.UploadConfirmSheet
+import com.gpic.android.ui.components.UploadToSection
+import com.gpic.android.ui.components.performRemoveAccount
 import com.gpic.android.util.formatSize
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -146,12 +153,19 @@ fun LibraryScreen(
     }
 
     var showSourcesSheet by rememberSaveable { mutableStateOf(false) }
+    var showAccountSheet by rememberSaveable { mutableStateOf(false) }
+    var pendingRemoveAccount by remember { mutableStateOf<Credential?>(null) }
+    var showUploadConfirm by rememberSaveable { mutableStateOf(false) }
+    var showSelectedUploadConfirm by rememberSaveable { mutableStateOf(false) }
     var confirmCleanup by remember { mutableStateOf(false) }
     var confirmCleanupSelection by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var albumDialogKeys by remember { mutableStateOf<List<String>?>(null) }
-    val startUpload = rememberStartUpload { vm.startUpload() }
-    val startSelectedUpload = rememberStartUpload { vm.uploadSelected() }
+    var pendingUploadAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val launchWithNotif = rememberStartUpload {
+        pendingUploadAction?.invoke()
+        pendingUploadAction = null
+    }
     val startSelectedRetry = rememberStartUpload { vm.retrySelected() }
 
     // Back from the root tab would finish the Activity and clear the ViewModel mid-upload; background instead.
@@ -207,7 +221,7 @@ fun LibraryScreen(
                             hasAuth = state.hasAuth,
                             email = state.authEmail,
                             problem = state.authProblem,
-                            onClick = onNavigateAuth,
+                            onClick = { showAccountSheet = true },
                         )
                         IconButton(onClick = { showSourcesSheet = true }) {
                             Icon(Icons.Default.FolderOpen, contentDescription = "Sources")
@@ -238,7 +252,7 @@ fun LibraryScreen(
                     canDelete = !busy,
                     canAddToAlbum = !busy && state.hasAuth && state.authProblem == null,
                     onUpload = {
-                        if (state.source == Source.CLEANUP) confirmCleanupSelection = true else startSelectedUpload()
+                        if (state.source == Source.CLEANUP) confirmCleanupSelection = true else showSelectedUploadConfirm = true
                     },
                     onRetry = startSelectedRetry,
                     onDelete = { confirmDelete = true },
@@ -274,7 +288,7 @@ fun LibraryScreen(
                     if (ready && !ran) {
                         val cleanup = state.source == Source.CLEANUP
                         ExtendedFloatingActionButton(
-                            onClick = { if (cleanup) confirmCleanup = true else startUpload() },
+                            onClick = { if (cleanup) confirmCleanup = true else showUploadConfirm = true },
                             icon = { Icon(if (cleanup) Icons.Default.CleaningServices else Icons.Default.CloudUpload, null) },
                             text = { Text("${if (cleanup) "Back up & delete" else "Upload"} ${state.files.size} · ${formatSize(state.filesBytes)}") },
                         )
@@ -381,21 +395,111 @@ fun LibraryScreen(
         }
     }
 
+    if (showAccountSheet) {
+        AccountModalSheet(
+            config = state.config,
+            activeEmail = state.authEmail,
+            authProblem = state.authProblem,
+            uploadRunning = busy,
+            serviceProblem = vm::serviceProblem,
+            onSelectAccount = vm::setActiveAccount,
+            onAddAccount = onNavigateAuth,
+            onManageAccounts = onNavigateAuth,
+            onRemoveAccount = { cred -> pendingRemoveAccount = cred },
+            onDismiss = { showAccountSheet = false },
+        )
+    }
+
+    pendingRemoveAccount?.let { cred ->
+        val store = (context.applicationContext as? GpicApp)?.credentialStore
+        if (store != null) {
+            RemoveAccountDialog(
+                email = cred.email,
+                onDismiss = { pendingRemoveAccount = null },
+                onConfirm = { deleteLocalHistory ->
+                    val msg = performRemoveAccount(context, store, cred, deleteLocalHistory)
+                    pendingRemoveAccount = null
+                    scope.launch { snackbar.showSnackbar(msg) }
+                },
+            )
+        }
+    }
+
+    if (showUploadConfirm && state.config.credentials.isNotEmpty()) {
+        UploadConfirmSheet(
+            title = "Upload ${plural(state.files.size, "file")}",
+            subtitle = "${formatSize(state.filesBytes)} · ${state.djiFolders.firstOrNull()?.label ?: "Library"}",
+            credentials = state.config.credentials,
+            activeEmail = state.authEmail,
+            serviceProblem = vm::serviceProblem,
+            isCamera = false,
+            cameraStream = state.config.cameraStream,
+            deleteAfterUpload = state.config.deleteAfterUpload,
+            onConfirm = { targets ->
+                showUploadConfirm = false
+                pendingUploadAction = { vm.startUpload(targets = targets) }
+                launchWithNotif()
+            },
+            onDismiss = { showUploadConfirm = false },
+        )
+    }
+
+    if (showSelectedUploadConfirm && state.config.credentials.isNotEmpty()) {
+        val selectedFiles = remember(selection, state.files) {
+            state.files.filter { it.key in selection }
+        }
+        val selectedBytes = remember(selectedFiles) { selectedFiles.sumOf { it.sizeBytes } }
+        UploadConfirmSheet(
+            title = "Upload ${plural(selectedFiles.size, "selected file")}",
+            subtitle = formatSize(selectedBytes),
+            credentials = state.config.credentials,
+            activeEmail = state.authEmail,
+            serviceProblem = vm::serviceProblem,
+            isCamera = false,
+            cameraStream = state.config.cameraStream,
+            deleteAfterUpload = state.config.deleteAfterUpload,
+            onConfirm = { targets ->
+                showSelectedUploadConfirm = false
+                pendingUploadAction = { vm.uploadSelected(targets = targets) }
+                launchWithNotif()
+            },
+            onDismiss = { showSelectedUploadConfirm = false },
+        )
+    }
+
     if (confirmCleanup || confirmCleanupSelection) {
         val selectedOnly = confirmCleanupSelection
         val targets = remember(selectedOnly, selection, state.files) {
             if (selectedOnly) state.files.filter { it.key in selection } else state.files
         }
         val targetBytes = remember(targets) { targets.sumOf { it.sizeBytes } }
+        val activeCred = remember(state.config.credentials, state.authEmail) {
+            state.config.credentials.firstOrNull { it.email.equals(state.authEmail, ignoreCase = true) }
+                ?: state.config.credentials.firstOrNull()
+        }
+        var selectedAccountIds by remember(state.config.credentials, activeCred?.accountId, confirmCleanup, confirmCleanupSelection) {
+            mutableStateOf(setOfNotNull(activeCred?.accountId))
+        }
+        val chosenUploadTargets = remember(state.config.credentials, selectedAccountIds) {
+            state.config.credentials.filter { it.accountId in selectedAccountIds }.map { UploadTarget(it) }
+        }
         AlertDialog(
             onDismissRequest = { confirmCleanup = false; confirmCleanupSelection = false },
             icon = { Icon(Icons.Default.DeleteSweep, null) },
             title = { Text("Back up, then delete from phone?") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val destDesc = when (chosenUploadTargets.size) {
+                        0 -> "selected accounts"
+                        1 -> chosenUploadTargets.first().credential.email
+                        else -> "${chosenUploadTargets.size} selected accounts"
+                    }
                     Text(
                         "GPic uploads ${plural(targets.size, "file")} (${formatSize(targetBytes)}) taken before " +
-                            "${formatDate(state.cleanup.cutoffMs)} to ${state.authEmail ?: "Google Photos"}, then deletes each one " +
+                            "${formatDate(state.cleanup.cutoffMs)} to $destDesc, then deletes each one " +
                             "from this phone once Google Photos has it. Anything that fails to upload is kept. " +
                             "Copies in Google Photos are never touched."
                     )
@@ -406,15 +510,37 @@ fun LibraryScreen(
                             Text("• ${f.label}: ${plural(files.size, "file")}, ${formatSize(files.sumOf { it.sizeBytes })}", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
+                    UploadToSection(
+                        credentials = state.config.credentials,
+                        activeEmail = state.authEmail,
+                        selectedIds = selectedAccountIds,
+                        onToggle = { cred ->
+                            selectedAccountIds = if (cred.accountId in selectedAccountIds) {
+                                selectedAccountIds - cred.accountId
+                            } else {
+                                selectedAccountIds + cred.accountId
+                            }
+                        },
+                        serviceProblem = vm::serviceProblem,
+                        deleteAfterUpload = true,
+                    )
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    val wasSel = confirmCleanupSelection
-                    confirmCleanup = false
-                    confirmCleanupSelection = false
-                    if (wasSel) startSelectedUpload() else startUpload()
-                }) { Text("Back up & delete") }
+                Button(
+                    enabled = chosenUploadTargets.isNotEmpty(),
+                    onClick = {
+                        val wasSel = confirmCleanupSelection
+                        val uploadTargets = chosenUploadTargets
+                        confirmCleanup = false
+                        confirmCleanupSelection = false
+                        pendingUploadAction = {
+                            if (wasSel) vm.uploadSelected(targets = uploadTargets)
+                            else vm.startUpload(targets = uploadTargets)
+                        }
+                        launchWithNotif()
+                    },
+                ) { Text("Back up & delete") }
             },
             dismissButton = {
                 TextButton(onClick = { confirmCleanup = false; confirmCleanupSelection = false }) { Text("Cancel") }
@@ -1090,7 +1216,7 @@ private fun AccountChip(
     }
     val label = when {
         problem != null -> "Re-link"
-        hasAuth -> email?.substringBefore('@')?.ifBlank { "Account" } ?: "Account"
+        hasAuth -> email?.ifBlank { "Account" } ?: "Account"
         else -> "Sign in"
     }
     Surface(
@@ -1101,7 +1227,7 @@ private fun AccountChip(
         modifier = Modifier.padding(end = 4.dp),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp).widthIn(max = 112.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp).widthIn(max = 156.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {

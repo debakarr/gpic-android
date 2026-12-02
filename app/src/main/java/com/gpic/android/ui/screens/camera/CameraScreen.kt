@@ -27,9 +27,11 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.gpic.android.camera.CameraState
 import com.gpic.android.camera.FoundCamera
+import com.gpic.android.data.upload.UploadTarget
 import com.gpic.android.data.upload.UriSource
 import com.gpic.android.ui.components.StatusCard
 import com.gpic.android.ui.components.StatusCardState
+import com.gpic.android.ui.components.UploadConfirmSheet
 import com.gpic.android.ui.screens.home.FileRow
 import com.gpic.android.ui.screens.home.FolderList
 import com.gpic.android.ui.screens.home.HomeUiState
@@ -88,7 +90,12 @@ fun CameraScreen(
         }
     }
 
-    val startCameraUpload = rememberStartUpload { vm.startCameraUpload() }
+    var showCameraUploadConfirm by rememberSaveable { mutableStateOf(false) }
+    var pendingTargets by remember { mutableStateOf<List<UploadTarget>?>(null) }
+    val startCameraUpload = rememberStartUpload {
+        vm.startCameraUpload(targets = pendingTargets)
+        pendingTargets = null
+    }
     var confirmClearStaged by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
@@ -117,7 +124,7 @@ fun CameraScreen(
                 }
                 if (ready && !ran) {
                     ExtendedFloatingActionButton(
-                        onClick = startCameraUpload,
+                        onClick = { showCameraUploadConfirm = true },
                         icon = { Icon(Icons.Default.CloudUpload, null) },
                         text = { Text("Upload ${state.cameraFilteredFiles.size} · ${formatSize(state.cameraFilesBytes)}") },
                     )
@@ -224,6 +231,26 @@ fun CameraScreen(
 
             item(key = "fab-spacer") { Spacer(Modifier.height(80.dp)) }
         }
+    }
+
+    if (showCameraUploadConfirm && state.config.credentials.isNotEmpty()) {
+        val camTitle = (state.camera as? CameraState.Ready)?.camera?.name ?: "Camera"
+        UploadConfirmSheet(
+            title = "Upload ${plural(state.cameraFilteredFiles.size, "file")}",
+            subtitle = "${formatSize(state.cameraFilesBytes)} · $camTitle",
+            credentials = state.config.credentials,
+            activeEmail = state.authEmail,
+            serviceProblem = vm::serviceProblem,
+            isCamera = true,
+            cameraStream = state.config.cameraStream,
+            deleteAfterUpload = false,
+            onConfirm = { targets ->
+                showCameraUploadConfirm = false
+                pendingTargets = targets
+                startCameraUpload()
+            },
+            onDismiss = { showCameraUploadConfirm = false },
+        )
     }
 
     if (confirmClearStaged) {

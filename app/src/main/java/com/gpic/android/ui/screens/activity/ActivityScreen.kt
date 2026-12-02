@@ -22,9 +22,12 @@ import com.gpic.android.data.progress.UploadUiState
 import com.gpic.android.ui.components.ErrorGroupCard
 import com.gpic.android.ui.components.OverallProgressHeader
 import com.gpic.android.ui.components.SystemStatsCard
+import com.gpic.android.ui.components.TargetResultsSummaryCard
 import com.gpic.android.ui.components.UploadProgressCountsRow
+import com.gpic.android.ui.components.UploadSheetFileRow
 import com.gpic.android.ui.components.copyErrorsToClipboard
 import com.gpic.android.ui.components.phaseHeading
+import com.gpic.android.ui.components.targetAccountSubtitle
 import com.gpic.android.ui.screens.home.FileRow
 import com.gpic.android.ui.screens.home.HomeViewModel
 import com.gpic.android.ui.screens.home.ListFilter
@@ -126,6 +129,12 @@ fun ActivityScreen(
                 }
             }
 
+            if (uiState.targetResults.size > 1) {
+                item(key = "target-results") {
+                    TargetResultsSummaryCard(targets = uiState.targetResults)
+                }
+            }
+
             if (uiState.errorGroups.isNotEmpty()) {
                 item(key = "errors-header") {
                     Text(
@@ -157,7 +166,35 @@ fun ActivityScreen(
                 }
             }
 
-            if (state.runFiles.isNotEmpty() && state.progressMap.isNotEmpty()) {
+            if (uiState.targetResults.size > 1 && uiState.items.isNotEmpty()) {
+                val counts = ListFilter.entries.associateWith { f ->
+                    uiState.items.count { f.matches(it.status) }
+                }
+                item(key = "run-files-header") {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Files (${uiState.items.size})", style = MaterialTheme.typography.titleSmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ListFilter.entries.forEach { f ->
+                                FilterChip(
+                                    selected = listFilter == f,
+                                    onClick = { listFilter = f },
+                                    label = { Text("${f.label} ${counts[f]}") },
+                                )
+                            }
+                        }
+                    }
+                }
+                val cameraConnected = state.camera is CameraState.Ready
+                val toShow = uiState.items.filter { listFilter.matches(it.status) }
+                items(toShow, key = { it.key }) { item ->
+                    UploadSheetFileRow(
+                        item = item,
+                        onFetchCameraThumb = if (item.file.cameraThumbPath != null && cameraConnected) {
+                            { vm.fetchCameraThumb(item.file) }
+                        } else null,
+                    )
+                }
+            } else if (state.runFiles.isNotEmpty() && state.progressMap.isNotEmpty()) {
                 val counts = ListFilter.entries.associateWith { f ->
                     state.runFiles.count { f.matches(state.progressMap[it.key]?.status) }
                 }
@@ -201,7 +238,16 @@ private fun ActivityProgressCard(
 ) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(phaseHeading(uiState), style = MaterialTheme.typography.titleMedium)
+            Column {
+                Text(phaseHeading(uiState), style = MaterialTheme.typography.titleMedium)
+                targetAccountSubtitle(uiState)?.let { acct ->
+                    Text(
+                        text = acct,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
             OverallProgressHeader(state = uiState)
             UploadProgressCountsRow(state = uiState)
             if (uiState.phase.isActive) {

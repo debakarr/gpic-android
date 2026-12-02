@@ -36,6 +36,7 @@ data class ErrorFileItem(
     val fileName: String,
     val message: String,
     val error: String?,
+    val accountEmail: String? = null,
 )
 
 data class ErrorGroup(
@@ -46,6 +47,20 @@ data class ErrorGroup(
 ) {
     val count: Int get() = files.size
 }
+
+data class TargetUploadSummary(
+    val accountId: String,
+    val email: String,
+    val totalFiles: Int,
+    val uploaded: Int = 0,
+    val skipped: Int = 0,
+    val rejected: Int = 0,
+    val failed: Int = 0,
+    val cancelled: Int = 0,
+    val isRunning: Boolean = false,
+    val isPending: Boolean = false,
+    val error: String? = null,
+)
 
 data class UploadFileItem(
     val key: String,
@@ -60,6 +75,7 @@ data class UploadFileItem(
     val error: String?,
     val deleted: Boolean,
     val staleKey: String?,
+    val accountEmail: String? = null,
 ) {
     val isActive: Boolean get() = status in ACTIVE_STATUSES
     val isFailed: Boolean get() = status == UploadStatus.ERROR || status == UploadStatus.CANCELLED
@@ -91,6 +107,8 @@ data class UploadUiState(
     val dismissed: Boolean = false,
     val items: List<UploadFileItem> = emptyList(),
     val errorGroups: List<ErrorGroup> = emptyList(),
+    val targetResults: List<TargetUploadSummary> = emptyList(),
+    val activeTargetEmail: String? = null,
 ) {
     val doneCount: Int get() = uploaded + alreadyThere + skipped + rejected + failed
     val retryableCount: Int get() = failed + cancelled
@@ -108,6 +126,9 @@ data class UploadUiState(
         }
         UploadRunPhase.UPLOADING -> buildList {
             add("Uploading $doneCount of $totalFiles")
+            if (targetResults.size > 1 && !activeTargetEmail.isNullOrBlank()) {
+                add(activeTargetEmail.substringBefore('@'))
+            }
             add("$percent%")
             if (bytesPerSec > 0L) add("${formatSize(bytesPerSec)}/s")
             etaSeconds?.takeIf { it > 0L }?.let { add(formatEtaShort(it)) }
@@ -178,7 +199,8 @@ data class UploadUiState(
         errorGroups.forEach { group ->
             append("\n[${group.title}] (${group.count})\n")
             group.files.forEach { file ->
-                append("FAIL ${file.fileName}: ${file.error ?: file.message}\n")
+                val acct = file.accountEmail?.let { "[$it] " }.orEmpty()
+                append("FAIL $acct${file.fileName}: ${file.error ?: file.message}\n")
             }
         }
     }
@@ -342,6 +364,7 @@ fun groupErrors(items: List<UploadFileItem>): List<ErrorGroup> {
                         fileName = item.file.displayName,
                         message = item.rawMessage,
                         error = item.error,
+                        accountEmail = item.accountEmail,
                     )
                 },
             )
@@ -378,17 +401,26 @@ fun buildUploadUiState(
     speedEstimator: SpeedEstimator,
     nowMs: Long,
     dismissed: Boolean = false,
+    targetResults: List<TargetUploadSummary> = emptyList(),
+    activeTargetEmail: String? = null,
+    runProgressMap: Map<String, FileProgress> = progressMap,
 ): UploadUiState {
-    if (!uploadRunning && totalFiles == 0 && progressMap.isEmpty() && runFiles.isEmpty()) {
+    val multiTarget = targetResults.size > 1
+    val activeMap = if (multiTarget) runProgressMap else progressMap
+    if (!uploadRunning && totalFiles == 0 && activeMap.isEmpty() && runFiles.isEmpty()) {
         return UploadUiState(phase = UploadRunPhase.IDLE)
     }
 
-    val effectiveTotalFiles = maxOf(totalFiles, runFiles.size, progressMap.size)
-    val mapTotalBytes = progressMap.values.sumOf { it.totalBytes }
-    val runTotalBytes = runFiles.sumOf { it.sizeBytes }
+    val effectiveTotalFiles = if (multiTarget) {
+        maxOf(totalFiles, activeMap.size)
+    } else {
+        maxOf(totalFiles, runFiles.size, activeMap.size)
+    }
+    val mapTotalBytes = activeMap.values.sumOf { it.totalBytes }
+    val runTotalBytes = if (multiTarget) 0L else runFiles.sumOf { it.sizeBytes }
     val effectiveTotalBytes = maxOf(totalBytes, mapTotalBytes, runTotalBytes)
 
-    val rawSettledBytes = progressMap.values.sumOf { it.settledBytes }.coerceIn(0L, effectiveTotalBytes)
+    val rawSettledBytes = activeMap.values.sumOf { it.settledBytes }.coerceIn(0L, effectiveTotalBytes)
     val monotonicBytes = maxOf(prevMonotonicBytes, rawSettledBytes).coerceIn(0L, effectiveTotalBytes)
 
     var uploaded = 0
@@ -400,7 +432,7 @@ fun buildUploadUiState(
     var deleted = 0
     var relocated = 0
 
-    for (fp in progressMap.values) {
+    for (fp in activeMap.values) {
         when (fp.status) {
             UploadStatus.COMPLETED -> uploaded++
             UploadStatus.SKIPPED -> if (isAlreadyInLibraryMessage(fp.message)) alreadyThere++ else skipped++
@@ -409,13 +441,15 @@ fun buildUploadUiState(
             UploadStatus.CANCELLED -> cancelled++
             else -> {}
         }
-        if (fp.deleted) deleted++
         if (fp.staleKey != null) relocated++
+    }
+    for (fp in progressMap.values) {
+        if (fp.deleted) deleted++
     }
 
     val phase = when {
         uploadRunning && cancelling -> UploadRunPhase.CANCELLING
-        uploadRunning && (progressMap.isEmpty() || progressMap.values.all { it.status in PREPARING_ONLY_STATUSES }) ->
+        uploadRunning && (activeMap.isEmpty() || activeMap.values.all { it.status in PREPARING_ONLY_STATUSES }) ->
             UploadRunPhase.PREPARING
         uploadRunning -> UploadRunPhase.UPLOADING
         failed > 0 -> UploadRunPhase.COMPLETE_WITH_ERRORS
@@ -442,22 +476,37 @@ fun buildUploadUiState(
         etaSeconds = null
     }
 
-    val seenKeys = HashSet<String>(runFiles.size + progressMap.size)
-    val rawItems = buildList(runFiles.size + progressMap.size) {
-        for (file in runFiles) {
-            val key = file.key
-            seenKeys += key
-            val fp = progressMap[key]
-            add(toUploadFileItem(key, file, fp))
+    val rawItems = if (multiTarget) {
+        val byKey = runFiles.associateBy { it.key }
+        val emailByAccount = targetResults.associate { it.accountId to it.email }
+        activeMap.entries.map { (compositeKey, fp) ->
+            val accountId = compositeKey.substringBefore("::", "")
+            val email = emailByAccount[accountId]
+            val file = byKey[fp.filePath] ?: DjiFile(
+                displayName = fp.fileName,
+                sizeBytes = fp.totalBytes,
+                lastModified = 0L,
+            )
+            toUploadFileItem(compositeKey, file, fp, accountEmail = email)
         }
-        for ((key, fp) in progressMap) {
-            if (seenKeys.add(key)) {
-                val synthetic = DjiFile(
-                    displayName = fp.fileName,
-                    sizeBytes = fp.totalBytes,
-                    lastModified = 0L,
-                )
-                add(toUploadFileItem(key, synthetic, fp))
+    } else {
+        val seenKeys = HashSet<String>(runFiles.size + progressMap.size)
+        buildList(runFiles.size + progressMap.size) {
+            for (file in runFiles) {
+                val key = file.key
+                seenKeys += key
+                val fp = progressMap[key]
+                add(toUploadFileItem(key, file, fp))
+            }
+            for ((key, fp) in progressMap) {
+                if (seenKeys.add(key)) {
+                    val synthetic = DjiFile(
+                        displayName = fp.fileName,
+                        sizeBytes = fp.totalBytes,
+                        lastModified = 0L,
+                    )
+                    add(toUploadFileItem(key, synthetic, fp))
+                }
             }
         }
     }
@@ -486,10 +535,17 @@ fun buildUploadUiState(
         dismissed = if (phase.isActive) false else dismissed,
         items = sortedItems,
         errorGroups = errorGroups,
+        targetResults = targetResults,
+        activeTargetEmail = activeTargetEmail,
     )
 }
 
-private fun toUploadFileItem(key: String, file: DjiFile, fp: FileProgress?): UploadFileItem {
+private fun toUploadFileItem(
+    key: String,
+    file: DjiFile,
+    fp: FileProgress?,
+    accountEmail: String? = null,
+): UploadFileItem {
     if (fp == null) {
         return UploadFileItem(
             key = key,
@@ -504,6 +560,7 @@ private fun toUploadFileItem(key: String, file: DjiFile, fp: FileProgress?): Upl
             error = null,
             deleted = false,
             staleKey = null,
+            accountEmail = accountEmail,
         )
     }
     return UploadFileItem(
@@ -519,5 +576,6 @@ private fun toUploadFileItem(key: String, file: DjiFile, fp: FileProgress?): Upl
         error = fp.error,
         deleted = fp.deleted,
         staleKey = fp.staleKey,
+        accountEmail = accountEmail,
     )
 }

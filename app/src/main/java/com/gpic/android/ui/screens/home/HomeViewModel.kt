@@ -33,6 +33,7 @@ import com.gpic.android.data.dji.MediaKind
 import com.gpic.android.data.progress.FileProgress
 import com.gpic.android.data.progress.ProgressTracker
 import com.gpic.android.data.progress.SpeedEstimator
+import com.gpic.android.data.progress.TargetUploadSummary
 import com.gpic.android.data.progress.UploadRunPhase
 import com.gpic.android.data.progress.UploadStatus
 import com.gpic.android.data.progress.UploadUiState
@@ -40,7 +41,9 @@ import com.gpic.android.data.progress.buildUploadUiState
 import com.gpic.android.data.stats.LiveStats
 import com.gpic.android.data.stats.SystemStatsCollector
 import com.gpic.android.data.upload.MediaSource
+import com.gpic.android.data.upload.TargetUploadResult
 import com.gpic.android.data.upload.UploadManager
+import com.gpic.android.data.upload.UploadTarget
 import com.gpic.android.data.upload.defaultSource
 import com.gpic.android.upload.UploadService
 import com.gpic.android.util.formatSize
@@ -83,6 +86,10 @@ data class HomeUiState(
     val wasCancelled: Boolean = false,
     val config: AppConfig = AppConfig(),
     val progressMap: Map<String, FileProgress> = emptyMap(),
+    val runProgressMap: Map<String, FileProgress> = emptyMap(),
+    val targetResults: List<TargetUploadResult> = emptyList(),
+    val targetSummaries: List<TargetUploadSummary> = emptyList(),
+    val activeTargetEmail: String? = null,
     val completed: Int = 0,
     val failed: Int = 0,
     val skipped: Int = 0,
@@ -173,6 +180,7 @@ class HomeViewModel(
         _state.map { it.progressMap[key] }.distinctUntilChanged()
 
     private var uploadManager: UploadManager? = null
+    private var lastRunTargets: List<UploadTarget> = emptyList()
     private val prefs = context.getSharedPreferences("gpic_prefs", Context.MODE_PRIVATE)
     /** Free-up-space folder contents (unfiltered) and photo EXIF dates read so far (-1 = none). */
     private var cleanupAll: List<DjiFile> = emptyList()
@@ -208,7 +216,17 @@ class HomeViewModel(
             }
         }
         viewModelScope.launch {
-            credentialStore.configFlow.collect { c -> _state.update { it.copy(config = c) } }
+            credentialStore.configFlow.collect { c ->
+                val cred = credentialStore.getActiveCredential()
+                _state.update {
+                    it.copy(
+                        config = c,
+                        authEmail = cred?.email,
+                        hasAuth = cred != null,
+                        authProblem = cred?.let { cr -> credentialStore.serviceProblem(cr.authString) },
+                    )
+                }
+            }
         }
         viewModelScope.launch {
             _state
@@ -294,6 +312,12 @@ class HomeViewModel(
             authProblem = cred?.let { credentialStore.serviceProblem(it.authString) },
         )
     }
+
+    fun setActiveAccount(email: String) {
+        credentialStore.setActive(email)
+    }
+
+    fun serviceProblem(authString: String): String? = credentialStore.serviceProblem(authString)
 
     fun refreshUsb() {
         val connected = scanner.checkUsbConnected()
@@ -386,13 +410,13 @@ class HomeViewModel(
         _state.update { it.copy(libraryMessage = null) }
     }
 
-    fun uploadSelected() {
+    fun uploadSelected(targets: List<UploadTarget>? = null) {
         val sel = _selection.value
         if (sel.isEmpty()) return
         val chosen = _state.value.files.filter { it.key in sel }
         if (chosen.isEmpty()) return
         clearSelection()
-        startUpload(only = chosen)
+        startUpload(only = chosen, targets = targets)
     }
 
     fun retrySelected() {
@@ -404,7 +428,7 @@ class HomeViewModel(
         }
         if (chosen.isEmpty()) return
         clearSelection()
-        startUpload(only = chosen)
+        retryFailed(only = chosen)
     }
 
     fun deleteSelectedOrKeys(keys: Set<String> = _selection.value) {
@@ -743,16 +767,30 @@ class HomeViewModel(
         ).joinToString("\n"))
     }
 
-    /** Upload what failed or was cancelled in the last run (same source, same delete rules). */
-    fun retryFailed() {
-        val pool = _state.value.runFiles.ifEmpty { _state.value.files }
+    /** Upload what failed or was cancelled in the last run (same source, targets, and delete rules). */
+    fun retryFailed(only: List<DjiFile>? = null) {
+        val pool = only ?: _state.value.runFiles.ifEmpty { _state.value.files }
         val failed = pool.filter {
             _state.value.progressMap[it.key]?.status in setOf(UploadStatus.ERROR, UploadStatus.CANCELLED)
         }
-        startUpload(failed, isCleanup = _state.value.runIsCleanup)
+        if (failed.isEmpty()) return
+        val lastTargets = lastRunTargets
+        val prevResults = _state.value.targetResults
+        val retryTargets = if (lastTargets.isNotEmpty() && prevResults.isNotEmpty()) {
+            UploadManager.retryTargetsFor(lastTargets, failed, prevResults)
+        } else {
+            lastTargets.ifEmpty {
+                credentialStore.getActiveCredential()?.let { listOf(UploadTarget(it)) }.orEmpty()
+            }
+        }
+        if (retryTargets.isEmpty()) return
+        val retryKeys = retryTargets.flatMapTo(HashSet()) { it.fileKeys ?: failed.map { f -> f.key } }
+        val filesToRetry = failed.filter { it.key in retryKeys }
+        startUpload(filesToRetry, isCleanup = _state.value.runIsCleanup, targets = retryTargets)
     }
 
-    fun startCameraUpload() = startUpload(_state.value.cameraFilteredFiles, isCleanup = false)
+    fun startCameraUpload(targets: List<UploadTarget>? = null) =
+        startUpload(_state.value.cameraFilteredFiles, isCleanup = false, targets = targets)
 
     fun dismissUploadBar() {
         if (_state.value.uploadRunning) return
@@ -783,6 +821,9 @@ class HomeViewModel(
             speedEstimator = speedEstimator,
             nowMs = nowMs,
             dismissed = uploadUiDismissed,
+            targetResults = st.targetSummaries,
+            activeTargetEmail = st.activeTargetEmail,
+            runProgressMap = st.runProgressMap.ifEmpty { st.progressMap },
         )
         prevMonotonicBytes = ui.processedBytes
         _uploadUiState.value = ui
@@ -803,14 +844,34 @@ class HomeViewModel(
         }
     }
 
-    fun startUpload(only: List<DjiFile>? = null, isCleanup: Boolean = _state.value.source == Source.CLEANUP) {
+    fun startUpload(
+        only: List<DjiFile>? = null,
+        isCleanup: Boolean = _state.value.source == Source.CLEANUP,
+        targets: List<UploadTarget>? = null,
+    ) {
         if (_state.value.uploadRunning) return
         val files = (only ?: _state.value.files).sortedBy { it.sizeBytes }
         if (files.isEmpty()) return
-        val cred = credentialStore.getActiveCredential() ?: return
+        val activeTargets = targets?.takeIf { it.isNotEmpty() }
+            ?: credentialStore.getActiveCredential()?.let { listOf(UploadTarget(it)) }
+            ?: return
+        lastRunTargets = activeTargets
         val cfg = credentialStore.loadConfig()
         val fromCamera = files.any { it.cameraPath != null }
         val cleanupRun = !fromCamera && isCleanup
+        val totalPlannedFiles = activeTargets.sumOf { t -> t.fileKeys?.let { keys -> files.count { it.key in keys } } ?: files.size }
+        val totalPlannedBytes = activeTargets.sumOf { t ->
+            t.fileKeys?.let { keys -> files.filter { it.key in keys }.sumOf { it.sizeBytes } } ?: files.sumOf { it.sizeBytes }
+        }
+        val initialSummaries = activeTargets.map { t ->
+            val count = t.fileKeys?.let { keys -> files.count { it.key in keys } } ?: files.size
+            TargetUploadSummary(
+                accountId = t.credential.accountId,
+                email = t.credential.email,
+                totalFiles = count,
+                isPending = true,
+            )
+        }
         viewModelScope.launch {
             batchCancelled = false
             uploadUiDismissed = false
@@ -820,11 +881,13 @@ class HomeViewModel(
             lastNotifiedPercent = -1
             resetProgressTracking()
             _state.value = _state.value.copy(
-                uploadRunning = true, cancelling = false, wasCancelled = false, progressMap = emptyMap(),
+                uploadRunning = true, cancelling = false, wasCancelled = false,
+                progressMap = emptyMap(), runProgressMap = emptyMap(),
+                targetResults = emptyList(), targetSummaries = initialSummaries, activeTargetEmail = null,
                 runFiles = files, runIsCleanup = cleanupRun,
                 libraryRan = if (fromCamera) _state.value.libraryRan else true,
                 cameraRan = if (fromCamera) true else _state.value.cameraRan,
-                totalFiles = files.size, totalBytes = files.sumOf { it.sizeBytes },
+                totalFiles = totalPlannedFiles, totalBytes = totalPlannedBytes,
                 completed = 0, failed = 0, skipped = 0, rejected = 0, relocated = 0, deleted = 0, notice = null,
             )
             refreshUploadUiState(forceNotify = true)
@@ -838,16 +901,24 @@ class HomeViewModel(
             }
             try {
                 when {
-                    fromCamera && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> uploadFromCamera(files, cfg, cred)
+                    fromCamera && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> uploadFromCamera(files, cfg, activeTargets)
                     // Free up space always deletes what made it (never on a name-only match; see UploadManager).
-                    cleanupRun -> finishCleanup(runUploads(files, cfg, cred, deleteAfter = true))
-                    else -> runUploads(files, cfg, cred).values.count { it.staleKey != null }
-                        .takeIf { it > 0 }?.let { notice(staleCopiesNote(it)) }
+                    cleanupRun -> finishCleanup(runUploads(files, cfg, activeTargets, deleteAfter = true))
+                    else -> {
+                        runUploads(files, cfg, activeTargets)
+                        val relocatedCount = _state.value.runProgressMap.values.count { it.staleKey != null }
+                        if (relocatedCount > 0) notice(staleCopiesNote(relocatedCount))
+                    }
                 }
             } finally {
                 uiTickerJob?.cancel()
                 statsJob?.cancel()
-                _state.value = _state.value.copy(uploadRunning = false, cancelling = false, wasCancelled = _state.value.cancelling)
+                _state.value = _state.value.copy(
+                    uploadRunning = false,
+                    cancelling = false,
+                    wasCancelled = _state.value.cancelling,
+                    activeTargetEmail = null,
+                )
                 refreshUploadUiState()
                 UploadService.stop(context)
                 // A cancel or a failure can leave a full or partial camera copy behind.
@@ -864,13 +935,13 @@ class HomeViewModel(
     private suspend fun runUploads(
         files: List<DjiFile>,
         cfg: AppConfig,
-        cred: Credential,
+        targets: List<UploadTarget>,
         sourceFor: ((DjiFile) -> MediaSource)? = null,
         deleteAfter: Boolean = cfg.deleteAfterUpload,
     ): Map<String, FileProgress> = coroutineScope {
         resetProgressTracking()
         val mgr = UploadManager(
-            context, cred,
+            context, targets,
             threads = cfg.uploadThreads,
             force = cfg.forceUpload,
             saver = cfg.saverMode,
@@ -880,27 +951,30 @@ class HomeViewModel(
         )
         uploadManager = mgr
         if (batchCancelled) mgr.cancel()
-        val job = launch {
-            mgr.progressFlow.collect { map ->
-                val tracker = mgr.progress
-                _state.value = _state.value.copy(
-                    progressMap = map,
-                    completed = tracker.completed,
-                    failed = tracker.failed,
-                    skipped = tracker.skipped,
-                    rejected = tracker.rejected,
-                    relocated = tracker.relocated,
-                    deleted = tracker.deleted,
-                )
-            }
+        fun syncFromManager() {
+            val tracker = mgr.progress
+            _state.value = _state.value.copy(
+                progressMap = mgr.progressFlow.value,
+                runProgressMap = mgr.runProgressFlow.value,
+                targetSummaries = mgr.targetSummariesFlow.value,
+                activeTargetEmail = mgr.activeTargetFlow.value,
+                completed = tracker.completed,
+                failed = tracker.failed,
+                skipped = tracker.skipped,
+                rejected = tracker.rejected,
+                relocated = tracker.relocated,
+                deleted = tracker.deleted,
+            )
         }
+        val job = launch { mgr.progressFlow.collect { syncFromManager() } }
+        val targetJob = launch { mgr.targetSummariesFlow.collect { syncFromManager() } }
         // Morphe-style live CPU/RAM/network while uploading
         statsJob?.cancel()
         statsJob = launch {
             val collector = SystemStatsCollector(
                 context,
                 uploadedBytesProvider = {
-                    try { mgr.progress.files.values.sumOf { it.bytesUploaded } } catch (_: Exception) { 0L }
+                    try { mgr.totalBytesUploaded } catch (_: Exception) { 0L }
                 }
             )
             collector.statsFlow().collect { s ->
@@ -911,12 +985,17 @@ class HomeViewModel(
             mgr.start(files)
         } finally {
             job.cancel()
+            targetJob.cancel()
             statsJob?.cancel()
         }
-        val finalSnapshot = mgr.progress.snapshot()
+        val finalSnapshot = mgr.progressFlow.value
         val tracker = mgr.progress
         _state.value = _state.value.copy(
             progressMap = finalSnapshot,
+            runProgressMap = mgr.runProgressFlow.value,
+            targetResults = mgr.targetResults,
+            targetSummaries = mgr.targetSummariesFlow.value,
+            activeTargetEmail = null,
             completed = tracker.completed,
             failed = tracker.failed,
             skipped = tracker.skipped,
@@ -930,23 +1009,28 @@ class HomeViewModel(
     // ---- camera over WiFi ------------------------------------------------------------------------
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private suspend fun uploadFromCamera(files: List<DjiFile>, cfg: AppConfig, cred: Credential) {
+    private suspend fun uploadFromCamera(files: List<DjiFile>, cfg: AppConfig, targets: List<UploadTarget>) {
         val link = cameraLink!!
         // Local copies from an earlier attempt: just upload them.
-        if (files.all { it.file != null }) return finishStagedUpload(link, files, cfg, cred)
+        if (files.all { it.file != null }) return finishStagedUpload(link, files, cfg, targets)
         val files = checkCameraSizes(link, files)
         val canStream = link.state.value is CameraState.Ready && link.hasInternet()
-        if (cfg.cameraStream && canStream) {
+        val multiTarget = targets.size > 1
+        if (cfg.cameraStream && canStream && !multiTarget) {
             notice("Streaming from the camera to Google Photos")
             // Deleting on the camera over WiFi isn't implemented: never claim to have done it.
-            runUploads(files, cfg, cred, sourceFor = { CameraHttpSource(link, it) { batchCancelled } }, deleteAfter = false)
+            runUploads(files, cfg, targets, sourceFor = { CameraHttpSource(link, it) { batchCancelled } }, deleteAfter = false)
             return
         }
         if (link.state.value !is CameraState.Ready) return notice("Camera disconnected — reconnect to download")
-        if (cfg.cameraStream) notice("No internet while on the camera's WiFi — downloading to the phone first instead")
+        if (cfg.cameraStream && multiTarget) {
+            notice("Multi-account camera upload: downloading once before uploading to ${targets.size} accounts")
+        } else if (cfg.cameraStream) {
+            notice("No internet while on the camera's WiFi — downloading to the phone first instead")
+        }
         val staged = stageFromCamera(link, files) ?: return
         if (batchCancelled || staged.isEmpty()) return
-        finishStagedUpload(link, staged, cfg, cred)
+        finishStagedUpload(link, staged, cfg, targets)
     }
 
     fun disconnectCamera() {
@@ -981,7 +1065,7 @@ class HomeViewModel(
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private suspend fun finishStagedUpload(link: CameraLink, staged: List<DjiFile>, cfg: AppConfig, cred: Credential) {
+    private suspend fun finishStagedUpload(link: CameraLink, staged: List<DjiFile>, cfg: AppConfig, targets: List<UploadTarget>) {
         // Leave the camera's WiFi so the phone can get back online (most phones can't do both).
         link.disconnect()
         notice("Downloaded ${staged.size} files. Waiting for internet…")
@@ -991,10 +1075,24 @@ class HomeViewModel(
             return
         }
         notice(null)
-        val result = runUploads(staged, cfg, cred, deleteAfter = false)
-        // Free phone storage for everything that made it; keep failures for a retry.
+        val result = runUploads(staged, cfg, targets, deleteAfter = false)
+        // Free phone storage for everything that made it to EVERY selected target; keep failures for a retry.
         // Refused files would only be refused again, so their downloads go too.
-        val done = staged.filter { result[it.key]?.status in setOf(UploadStatus.COMPLETED, UploadStatus.SKIPPED, UploadStatus.REJECTED) }
+        val targetResults = _state.value.targetResults
+        val done = staged.filter { file ->
+            val expectedIds = targets
+                .filter { it.fileKeys == null || file.key in it.fileKeys }
+                .map { it.credential.accountId }
+            if (targetResults.isNotEmpty() && expectedIds.isNotEmpty()) {
+                expectedIds.all { id ->
+                    val r = targetResults.firstOrNull { it.accountId == id }
+                        ?.results?.firstOrNull { it.filePath == file.key }
+                    r != null && (r.success || r.rejected)
+                }
+            } else {
+                result[file.key]?.status in setOf(UploadStatus.COMPLETED, UploadStatus.SKIPPED, UploadStatus.REJECTED)
+            }
+        }
         stager().clean(done)
         refreshStaged()
         val left = _state.value.cameraFiles.filter { f -> done.none { it.key == f.key } }

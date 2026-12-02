@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.gpic.android.data.dji.DjiFile
 import com.gpic.android.data.progress.ErrorGroup
+import com.gpic.android.data.progress.TargetUploadSummary
 import com.gpic.android.data.progress.UploadFileItem
 import com.gpic.android.data.progress.UploadRunPhase
 import com.gpic.android.data.progress.UploadStatus
@@ -198,11 +199,21 @@ fun UploadProgressSheet(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = phaseHeading(state),
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f),
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = phaseHeading(state),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    targetAccountSubtitle(state)?.let { acct ->
+                        Text(
+                            text = acct,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Default.Close, contentDescription = "Close")
                 }
@@ -261,6 +272,11 @@ fun UploadProgressSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = 24.dp),
             ) {
+                if (state.targetResults.size > 1) {
+                    item(key = "target-results") {
+                        TargetResultsSummaryCard(targets = state.targetResults)
+                    }
+                }
                 if (state.errorGroups.isNotEmpty()) {
                     item(key = "errors-header") {
                         Text(
@@ -471,7 +487,7 @@ internal fun ErrorGroupCard(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = f.fileName,
+                                    text = f.accountEmail?.let { "${f.fileName} · $it" } ?: f.fileName,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
@@ -513,7 +529,106 @@ internal fun ErrorGroupCard(
 }
 
 @Composable
-private fun UploadSheetFileRow(
+internal fun TargetResultsSummaryCard(
+    targets: List<TargetUploadSummary>,
+    modifier: Modifier = Modifier,
+) {
+    if (targets.isEmpty()) return
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("Per-account results", style = MaterialTheme.typography.titleSmall)
+            targets.forEachIndexed { idx, t ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AccountAvatar(email = t.email, isActive = t.isRunning, size = 28.dp)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = t.email,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val summaryText = when {
+                            t.isRunning -> buildList {
+                                add("Uploading…")
+                                if (t.uploaded > 0) add("${t.uploaded} uploaded")
+                                if (t.skipped > 0) add("${t.skipped} skipped")
+                                if (t.failed > 0) add("${t.failed} failed")
+                            }.joinToString(" · ")
+                            t.isPending -> "Pending (${t.totalFiles})"
+                            else -> buildList {
+                                if (t.uploaded > 0) add("${t.uploaded} uploaded")
+                                if (t.skipped > 0) add("${t.skipped} skipped")
+                                if (t.rejected > 0) add("${t.rejected} rejected")
+                                if (t.failed > 0) add("${t.failed} failed")
+                                if (t.cancelled > 0) add("${t.cancelled} cancelled")
+                            }.ifEmpty { listOf("Done") }.joinToString(" · ")
+                        }
+                        Text(
+                            text = summaryText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (t.failed > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (!t.error.isNullOrBlank() && t.error != "Cancelled") {
+                            Text(
+                                text = t.error,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    when {
+                        t.isRunning -> CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        t.isPending -> Icon(
+                            Icons.Default.HourglassTop,
+                            contentDescription = "Pending",
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        t.failed > 0 -> Icon(
+                            Icons.Default.Error,
+                            contentDescription = "Failed",
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                        t.cancelled > 0 -> Icon(
+                            Icons.Default.Cancel,
+                            contentDescription = "Cancelled",
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        else -> Icon(
+                            Icons.Default.CheckCircle,
+                            contentDescription = "Complete",
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                if (idx < targets.lastIndex) {
+                    HorizontalDivider()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun UploadSheetFileRow(
     item: UploadFileItem,
     onFetchCameraThumb: (suspend () -> ByteArray?)?,
 ) {
@@ -531,6 +646,7 @@ private fun UploadSheetFileRow(
                     )
                     Text(
                         text = listOfNotNull(
+                            item.accountEmail,
                             formatSize(item.file.sizeBytes),
                             item.file.takenMs.takeIf { it > 0 }?.let { "taken ${formatDate(it)}" },
                             item.detailLine,
@@ -583,6 +699,15 @@ internal fun phaseHeading(state: UploadUiState): String = when (state.phase) {
     UploadRunPhase.CANCELLING -> "Cancelling…"
     UploadRunPhase.COMPLETE -> if (state.wasCancelled) "Cancelled" else "Upload complete"
     UploadRunPhase.COMPLETE_WITH_ERRORS -> "Finished with errors"
+}
+
+internal fun targetAccountSubtitle(state: UploadUiState): String? = when {
+    state.targetResults.size == 1 -> state.targetResults.first().email.takeIf { it.isNotBlank() }
+    state.targetResults.size > 1 -> state.activeTargetEmail
+        ?.takeIf { it.isNotBlank() }
+        ?.let { "Uploading to $it (${state.targetResults.size} accounts)" }
+        ?: "${state.targetResults.size} accounts"
+    else -> state.activeTargetEmail?.takeIf { it.isNotBlank() }
 }
 
 internal fun copyErrorsToClipboard(context: Context, state: UploadUiState) {

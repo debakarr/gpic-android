@@ -1,0 +1,500 @@
+package com.gpic.android.ui.components
+
+import android.content.Context
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.gpic.android.data.albums.MediaIndex
+import com.gpic.android.data.api.GooglePhotosApi
+import com.gpic.android.data.auth.AppConfig
+import com.gpic.android.data.auth.Credential
+import com.gpic.android.data.auth.CredentialStore
+import com.gpic.android.data.cache.AccountState
+import com.gpic.android.data.upload.UploadTarget
+
+@Composable
+fun AccountAvatar(
+    email: String,
+    isActive: Boolean = false,
+    size: Dp = 36.dp,
+    modifier: Modifier = Modifier,
+) {
+    val initial = email.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+    Surface(
+        shape = CircleShape,
+        color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = if (isActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = modifier.size(size),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = initial,
+                style = if (size >= 32.dp) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+/** Removes [cred] from [store] and optionally deletes per-account local history, index, and rate state. */
+fun performRemoveAccount(
+    context: Context,
+    store: CredentialStore,
+    cred: Credential,
+    deleteLocalHistory: Boolean,
+): String {
+    val removed = store.removeCredential(cred.email)
+    return if (deleteLocalHistory && removed != null) {
+        AccountState.from(context).deleteAccountState(removed.accountId)
+        MediaIndex.evict(removed.accountId)
+        GooglePhotosApi.clearRateState(removed.accountId)
+        "Removed ${cred.email} and cleared local history"
+    } else {
+        "Removed ${cred.email} (local history kept)"
+    }
+}
+
+@Composable
+fun RemoveAccountDialog(
+    email: String,
+    onDismiss: () -> Unit,
+    onConfirm: (deleteLocalHistory: Boolean) -> Unit,
+) {
+    var deleteLocalHistory by remember(email) { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Remove $email?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Removing this account deletes its stored auth token from this device. " +
+                        "Local upload history and album index are kept by default so re-adding this exact account restores them.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { deleteLocalHistory = !deleteLocalHistory },
+                ) {
+                    Checkbox(
+                        checked = deleteLocalHistory,
+                        onCheckedChange = { deleteLocalHistory = it },
+                    )
+                    Text(
+                        "Also delete local upload history and album index",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(deleteLocalHistory) }) { Text("Remove") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AccountModalSheet(
+    config: AppConfig,
+    activeEmail: String?,
+    authProblem: String?,
+    uploadRunning: Boolean,
+    serviceProblem: (String) -> String?,
+    onSelectAccount: (String) -> Unit,
+    onAddAccount: () -> Unit,
+    onManageAccounts: () -> Unit,
+    onRemoveAccount: (Credential) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Accounts",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Default.Close, contentDescription = "Close")
+                }
+            }
+
+            if (config.credentials.isEmpty()) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(Icons.Default.AccountCircle, contentDescription = null)
+                            Text("No account linked yet", style = MaterialTheme.typography.titleSmall)
+                        }
+                        Text(
+                            "Add a Google Photos account to back up media from your phone or camera.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Button(
+                    onClick = {
+                        onDismiss()
+                        onAddAccount()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Add account")
+                }
+            } else {
+                val resolvedActive = activeEmail?.takeIf { it.isNotBlank() } ?: config.credentials.first().email
+                Text(
+                    text = "Active: $resolvedActive",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (authProblem != null) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = authProblem,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                        }
+                    }
+                }
+
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                        config.credentials.forEachIndexed { index, cred ->
+                            val isActive = cred.email.equals(resolvedActive, ignoreCase = true)
+                            val problem = remember(cred.authString) { serviceProblem(cred.authString) }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelectAccount(cred.email) }
+                                    .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                AccountAvatar(email = cred.email, isActive = isActive)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = cred.email,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = when {
+                                            problem != null -> "Needs re-link (wrong service)"
+                                            isActive -> "Active"
+                                            else -> "Tap to switch"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (problem != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (isActive) {
+                                    Icon(
+                                        Icons.Default.CheckCircle,
+                                        contentDescription = "Active account",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onRemoveAccount(cred) },
+                                    enabled = !uploadRunning,
+                                ) {
+                                    Icon(
+                                        Icons.Default.DeleteOutline,
+                                        contentDescription = "Remove ${cred.email}",
+                                        tint = if (!uploadRunning) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                    )
+                                }
+                            }
+                            if (index < config.credentials.lastIndex) {
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp))
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Button(
+                        onClick = {
+                            onDismiss()
+                            onAddAccount()
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Add account")
+                    }
+                    TextButton(
+                        onClick = {
+                            onDismiss()
+                            onManageAccounts()
+                        },
+                    ) {
+                        Text("Manage accounts")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun UploadToSection(
+    credentials: List<Credential>,
+    activeEmail: String?,
+    selectedIds: Set<String>,
+    onToggle: (Credential) -> Unit,
+    serviceProblem: (String) -> String?,
+    isCamera: Boolean = false,
+    cameraStream: Boolean = false,
+    deleteAfterUpload: Boolean = false,
+) {
+    if (credentials.isEmpty()) return
+    val resolvedActive = activeEmail?.takeIf { it.isNotBlank() } ?: credentials.first().email
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Upload to", style = MaterialTheme.typography.titleSmall)
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                credentials.forEach { cred ->
+                    val checked = cred.accountId in selectedIds
+                    val isActive = cred.email.equals(resolvedActive, ignoreCase = true)
+                    val problem = remember(cred.authString) { serviceProblem(cred.authString) }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onToggle(cred) }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Checkbox(
+                            checked = checked,
+                            onCheckedChange = { onToggle(cred) },
+                        )
+                        AccountAvatar(email = cred.email, isActive = isActive, size = 28.dp)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = cred.email,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (problem != null) {
+                                Text(
+                                    text = "Needs re-link",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            } else if (isActive) {
+                                Text(
+                                    text = "Active account",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (selectedIds.isEmpty()) {
+            Text(
+                text = "Select at least one account.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        if (isCamera && (selectedIds.size > 1 || (cameraStream && credentials.size > 1))) {
+            Text(
+                text = if (cameraStream && selectedIds.size > 1) {
+                    "Stream mode only supports one account at a time. Multi-account camera runs download once to this phone, then upload sequentially."
+                } else {
+                    "Multi-account camera runs download once to this phone before uploading to each account."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (cameraStream && selectedIds.size > 1) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (deleteAfterUpload && selectedIds.size > 1) {
+            Text(
+                text = "Originals are deleted only after every selected account confirms backup.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun UploadConfirmSheet(
+    title: String,
+    subtitle: String,
+    credentials: List<Credential>,
+    activeEmail: String?,
+    serviceProblem: (String) -> String?,
+    isCamera: Boolean = false,
+    cameraStream: Boolean = false,
+    deleteAfterUpload: Boolean = false,
+    onConfirm: (List<UploadTarget>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val activeCred = remember(credentials, activeEmail) {
+        credentials.firstOrNull { it.email.equals(activeEmail, ignoreCase = true) } ?: credentials.firstOrNull()
+    }
+    var selectedIds by remember(credentials, activeCred?.accountId) {
+        mutableStateOf(setOfNotNull(activeCred?.accountId))
+    }
+    val selectedTargets = remember(credentials, selectedIds) {
+        credentials.filter { it.accountId in selectedIds }.map { UploadTarget(it) }
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Default.Close, contentDescription = "Close")
+                }
+            }
+
+            if (activeCred != null) {
+                Text(
+                    text = "Active: ${activeCred.email}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            UploadToSection(
+                credentials = credentials,
+                activeEmail = activeEmail,
+                selectedIds = selectedIds,
+                onToggle = { cred ->
+                    selectedIds = if (cred.accountId in selectedIds) selectedIds - cred.accountId else selectedIds + cred.accountId
+                },
+                serviceProblem = serviceProblem,
+                isCamera = isCamera,
+                cameraStream = cameraStream,
+                deleteAfterUpload = deleteAfterUpload,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                    Text("Cancel")
+                }
+                Button(
+                    onClick = { onConfirm(selectedTargets) },
+                    enabled = selectedTargets.isNotEmpty(),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (selectedTargets.size <= 1) "Upload" else "Upload (${selectedTargets.size})")
+                }
+            }
+        }
+    }
+}

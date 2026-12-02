@@ -343,7 +343,14 @@ fun ViewerScreen(
     }
 
     val startSingleUpload = rememberStartUpload {
-        currentItem?.let { vm.startUpload(only = listOf(it)) }
+        currentItem?.let { item ->
+            val st = state.progressMap[item.key]?.status
+            if (st == UploadStatus.ERROR || st == UploadStatus.CANCELLED) {
+                vm.retryFailed(only = listOf(item))
+            } else {
+                vm.startUpload(only = listOf(item))
+            }
+        }
     }
 
     Box(
