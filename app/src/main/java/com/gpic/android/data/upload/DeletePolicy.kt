@@ -22,6 +22,8 @@ data class DeleteEvidence(
     val knownStrippedGps: Boolean = false,
     /** Original file was hidden by Android (e.g. .nomedia), so it is the only copy with GPS. */
     val originalHidden: Boolean = false,
+    /** File changed on disk between upload start and delete verification. */
+    val fileModified: Boolean = false,
     /** Whether the app currently holds media-location permission (for actionable Keep messaging). */
     val hasLocationPermission: Boolean = true,
 )
@@ -42,6 +44,10 @@ object DeletePolicy {
             UploadStatus.REJECTED -> return DeleteDecision.Keep("not accepted by Google Photos")
             UploadStatus.COMPLETED, UploadStatus.SKIPPED -> Unit
             else -> return DeleteDecision.Keep("upload did not finish")
+        }
+
+        if (e.fileModified) {
+            return DeleteDecision.Keep("file changed since upload started")
         }
 
         if (e.mayHaveLostLocation || e.knownStrippedGps) {

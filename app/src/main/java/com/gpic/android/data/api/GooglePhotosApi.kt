@@ -22,7 +22,28 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
- * Port of gphotos/api.py GooglePhotosAPI to Kotlin/OkHttp
+ * Port of `gphotos/api.py` GooglePhotosAPI to Kotlin/OkHttp, conforming to the shared
+ * `gpic-core` protocol contract (`core.version` = `core-v1`):
+ * - Contract & fixtures: https://github.com/debakarr/gpic-core
+ * - Architecture ADR: https://github.com/debakarr/gpic-desktop/blob/master/docs/architecture/0001-shared-core-strategy.md
+ *
+ * ### Contract Invariants (`core-v1`)
+ * - **Batch limits:** [HASH_BATCH] (`100`) hashes per `HashCheck`; [COMMIT_BATCH] (`20`) items per
+ *   `CommitUpload` (replies matched strictly by request position); [ALBUM_BATCH] (`250`) keys per
+ *   album call.
+ * - **SHA-1 boundaries:** `GetUploadToken` `X-Goog-Hash` header uses standard Base64 ([sha1Base64]);
+ *   `HashCheck`, `RemoteMatches`, and `CommitUpload` protobuf fields use raw 20-byte digests;
+ *   in-memory lookup maps use lowercase 40-char hex ([hex]).
+ * - **Error taxonomy ([CoreErrorCode]):**
+ *   - `auth_invalid`: missing/malformed auth string, HTTP 401, or HTTP 400 `UNREGISTERED_ON_API_CONSOLE`
+ *   - `auth_scope`: non-`photos.native` service or HTTP 403
+ *   - `rate_limited`: HTTP 429 (`Retry-After` seconds if `> 0`, else `[10, 20, 40, 60]`s schedule)
+ *   - `upload_expired`: HTTP 404/410 on resumable upload probe/session
+ *   - `media_rejected`: other non-429 HTTP 4xx or refused media bytes
+ *   - `no_media_key`: empty or mismatched `CommitUploadResponse` / `CreateAlbumResponse` key
+ *   - `network`: transport I/O errors or HTTP 5xx
+ *   - `cancelled`: explicit [cancel]
+ *   - `partial`: batch completed with both succeeded and failed items
  */
 class GooglePhotosApi(
     private val authString: String,
@@ -62,6 +83,17 @@ class GooglePhotosApi(
     }
 
     companion object {
+        /** Pinned gpic-core contract tag (must match repository `core.version`). */
+        const val CORE_CONTRACT_VERSION = "core-v1"
+        /** Max hashes per `HashCheck` RPC (core-v1 contract). */
+        const val HASH_BATCH = 100
+        /** Max items per `CommitUpload` RPC (core-v1 contract). */
+        const val COMMIT_BATCH = 20
+        /** Streaming upload PUT chunk size in bytes (256 KiB, core-v1 contract). */
+        const val UPLOAD_CHUNK_BYTES = 256 * 1024
+        /** Max media keys per `CreateAlbum` / `AddMediaToAlbum` batch. */
+        const val ALBUM_BATCH = 250
+
         private val rateStates = ConcurrentHashMap<String, AccountRateState>()
 
         internal fun rateStateFor(accountKey: String): AccountRateState =
@@ -73,10 +105,13 @@ class GooglePhotosApi(
 
         fun hex(b: ByteArray): String = b.joinToString("") { "%02x".format(it) }
 
+        fun sha1Base64(b: ByteArray): String = Base64.getEncoder().encodeToString(b)
+
         private const val LIBRARY_HOST = "https://photosdata-pa.googleapis.com/"
 
         private const val QUOTA_RETRIES = 6
-        private val QUOTA_WAITS_MS = longArrayOf(10_000, 20_000, 40_000, 60_000)
+
+        private val WINDOWS_DRIVE_ROOT = Regex("^[A-Za-z]:$")
 
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(30, TimeUnit.SECONDS)
@@ -94,6 +129,23 @@ class GooglePhotosApi(
             ".3gp",".3g2",".asf",".avi",".divx",".m2t",".m2ts",".m4v",".mkv",
             ".mmv",".mod",".mov",".mp4",".mpg",".mpeg",".mts",".tod",".wmv",".ts",
         )
+
+        /** Lowercase leading-dot file extension for POSIX or Windows paths, or `""` if none. */
+        fun normalizeExtension(path: String): String {
+            val fileName = path.split('/', '\\').lastOrNull { it.isNotEmpty() } ?: return ""
+            val dot = fileName.lastIndexOf('.')
+            return if (dot > 0 && dot < fileName.lastIndex) fileName.substring(dot).lowercase() else ""
+        }
+
+        /** Whether [path] has an extension supported by Google Photos (`gpic-core` contract). */
+        fun isSupportedPath(path: String): Boolean = normalizeExtension(path) in supportedExtensions()
+
+        /** Immediate parent folder name for cross-platform paths, falling back to `"Uploads"`. */
+        fun autoAlbumForPath(path: String): String {
+            val parts = path.split('/', '\\')
+                .filter { it.isNotEmpty() && !WINDOWS_DRIVE_ROOT.matches(it) }
+            return if (parts.size >= 2) parts[parts.size - 2] else "Uploads"
+        }
 
         fun formatExtensions(): String = supportedExtensions().joinToString(", ")
     }
@@ -133,19 +185,25 @@ class GooglePhotosApi(
                     return resp
                 }
                 val code = resp.code
-                val retryAfter = resp.header("Retry-After")?.trim()?.toLongOrNull()?.times(1000)
+                val retryAfterHeader = resp.header("Retry-After")
                 val bodyPreview = readPreview(resp)
                 resp.close()
                 if (!shouldRetry(code)) {
-                    throw RuntimeException("[$endpoint] Request failed $code: $bodyPreview")
+                    throw GpicApiException(
+                        classifyHttpError(code, bodyPreview, endpoint),
+                        "[$endpoint] Request failed $code: $bodyPreview",
+                    )
                 }
-                lastError = RuntimeException("[$endpoint] HTTP $code: $bodyPreview")
+                lastError = GpicApiException(
+                    classifyHttpError(code, bodyPreview, endpoint),
+                    "[$endpoint] HTTP $code: $bodyPreview",
+                )
                 if (code == 429) {
                     // Google limits these calls per minute per account. Pause every worker (not just this one) long
                     // enough for the window to roll over, instead of failing files after a few seconds of retries.
                     if (paced) rateState.pacer.onRateLimited()
                     if (++quotaHits > QUOTA_RETRIES) break
-                    val wait = retryAfter ?: QUOTA_WAITS_MS[minOf(quotaHits - 1, QUOTA_WAITS_MS.lastIndex)]
+                    val wait = rateLimitDelayMs(quotaHits, retryAfterHeader)
                     rateState.pauseForQuota(wait)
                     Log.w("GooglePhotosApi", "[$endpoint] rate-limited by Google (429); account requests pause ${wait / 1000}s (hit $quotaHits)")
                     continue
@@ -164,7 +222,17 @@ class GooglePhotosApi(
                 Thread.sleep(delay)
             }
         }
-        throw RuntimeException("[$endpoint] Request failed after ${attempt + quotaHits + 1} attempts: $lastError")
+        val err = lastError
+        val finalCode = when {
+            quotaHits > QUOTA_RETRIES -> CoreErrorCode.RATE_LIMITED
+            err is GpicApiException -> err.code
+            else -> CoreErrorCode.NETWORK
+        }
+        throw GpicApiException(
+            finalCode,
+            "[$endpoint] Request failed after ${attempt + quotaHits + 1} attempts: $lastError",
+            lastError,
+        )
     }
 
     private fun awaitQuota() {
@@ -203,6 +271,11 @@ class GooglePhotosApi(
     }
 
     private fun isNonRetryable(e: Exception): Boolean {
+        if (e is GpicApiException) {
+            // Only transient network/5xx and 429 rate-limit errors retry in-place;
+            // non-429 4xx (including 404/410 upload_expired, which needs a fresh token) fail fast.
+            return e.code != CoreErrorCode.NETWORK && e.code != CoreErrorCode.RATE_LIMITED
+        }
         val m = e.message ?: return false
         var code: Int? = null
         var idx = m.indexOf("Request failed ")
@@ -235,7 +308,7 @@ class GooglePhotosApi(
         )
         resp.use {
             val id = it.header("X-GUploader-UploadID") ?: it.header("x-gUploader-uploadID")
-            if (id.isNullOrBlank()) throw RuntimeException("Missing X-GUploader-UploadID")
+            if (id.isNullOrBlank()) throw GpicApiException(CoreErrorCode.NETWORK, "Missing X-GUploader-UploadID")
             return id
         }
     }
@@ -253,7 +326,7 @@ class GooglePhotosApi(
         )
         resp.use {
             val id = it.header("X-GUploader-UploadID") ?: it.header("x-gUploader-uploadID")
-            if (id.isNullOrBlank()) throw RuntimeException("Missing X-GUploader-UploadID")
+            if (id.isNullOrBlank()) throw GpicApiException(CoreErrorCode.NETWORK, "Missing X-GUploader-UploadID")
             return id
         }
     }
@@ -277,7 +350,7 @@ class GooglePhotosApi(
         var attemptOffset = resumeOffset
         var lastError: Exception? = null
         for (attempt in 0..retryConfig.maxRetries) {
-            if (cancelled) throw RuntimeException("Upload cancelled")
+            if (cancelled) throw GpicApiException(CoreErrorCode.CANCELLED, "Upload cancelled")
             if (attempt > 0) {
                 val (nextByte, existingToken) = tryResume(uploadUrl, fileSize)
                 if (existingToken != null) return existingToken
@@ -295,7 +368,8 @@ class GooglePhotosApi(
                 }
             }
         }
-        throw RuntimeException("Upload failed after ${retryConfig.maxRetries + 1}: $lastError")
+        val finalCode = (lastError as? GpicApiException)?.code ?: CoreErrorCode.NETWORK
+        throw GpicApiException(finalCode, "Upload failed after ${retryConfig.maxRetries + 1}: $lastError", lastError)
     }
 
     private fun doUploadStreamAttempt(
@@ -306,7 +380,7 @@ class GooglePhotosApi(
         startByte: Long,
         hashOut: MutableList<ByteArray>?,
     ): CommitTokenOuterClass.CommitToken {
-        if (cancelled) throw RuntimeException("Upload cancelled")
+        if (cancelled) throw GpicApiException(CoreErrorCode.CANCELLED, "Upload cancelled")
         if (startByte < 0 || startByte > fileSize) throw RuntimeException("Invalid resume offset $startByte/$fileSize")
         val sha1 = if (hashOut != null && startByte == 0L) MessageDigest.getInstance("SHA-1") else null
         val contentLength = fileSize - startByte
@@ -316,10 +390,10 @@ class GooglePhotosApi(
             override fun contentLength() = contentLength
             override fun writeTo(sink: okio.BufferedSink) {
                 openStream(startByte).use { raw ->
-                    val buffer = ByteArray(256 * 1024)
+                    val buffer = ByteArray(UPLOAD_CHUNK_BYTES)
                     var totalRead = startByte
                     while (totalRead < fileSize) {
-                        if (cancelled) throw RuntimeException("Upload cancelled")
+                        if (cancelled) throw GpicApiException(CoreErrorCode.CANCELLED, "Upload cancelled")
                         val read = raw.read(buffer, 0, minOf(buffer.size.toLong(), fileSize - totalRead).toInt())
                         if (read == -1) break
                         totalRead += read
@@ -328,7 +402,7 @@ class GooglePhotosApi(
                         onProgress?.invoke(totalRead, fileSize)
                     }
                     if (totalRead != fileSize) {
-                        throw RuntimeException("Stream ended early: $totalRead/$fileSize bytes")
+                        throw GpicApiException(CoreErrorCode.NETWORK, "Stream ended early: $totalRead/$fileSize bytes")
                     }
                 }
                 if (sha1 != null && hashOut != null && hashOut.isEmpty()) hashOut.add(sha1.digest())
@@ -349,9 +423,14 @@ class GooglePhotosApi(
             if (resp.code >= 400) {
                 val preview = try { resp.body?.bytes()?.take(1200)?.toByteArray()?.let { previewBytes(gunzipMaybe(it)) } } catch (_: Exception) { "" } ?: ""
                 Log.e("GooglePhotosApi", "Stream upload failed ${resp.code}: $preview")
-                throw RuntimeException("Upload rejected (${resp.code}): $preview")
+                val errCode = classifyHttpError(
+                    resp.code,
+                    preview,
+                    endpoint = if (resp.code == 404 || resp.code == 410) "resume" else "upload",
+                )
+                throw GpicApiException(errCode, "Upload rejected (${resp.code}): $preview")
             }
-            val bytes = resp.body?.bytes() ?: throw RuntimeException("Empty upload response")
+            val bytes = resp.body?.bytes() ?: throw GpicApiException(CoreErrorCode.NETWORK, "Empty upload response")
             return CommitTokenOuterClass.CommitToken.parseFrom(bytes)
         }
     }
@@ -369,7 +448,7 @@ class GooglePhotosApi(
             val buf = ByteArray(1024 * 1024)
             var total = 0L
             while (true) {
-                if (cancelled) throw RuntimeException("Upload cancelled")
+                if (cancelled) throw GpicApiException(CoreErrorCode.CANCELLED, "Upload cancelled")
                 val r = s.read(buf)
                 if (r == -1) break
                 md.update(buf, 0, r)
@@ -427,7 +506,7 @@ class GooglePhotosApi(
         sha1Hash: ByteArray,
         timestamp: Long,
     ): String = commitUploads(listOf(CommitItem(commitToken, fileName, sha1Hash, timestamp))).single()
-        ?: throw RejectedByPhotosException()
+        ?: throw RejectedByPhotosException(code = CoreErrorCode.NO_MEDIA_KEY)
 
     /**
      * Commits several uploads in one request. Google handles one account's commits one at a time (~1 s each,
@@ -435,7 +514,9 @@ class GooglePhotosApi(
      * Returns one media key per item in order; null where Photos refused that item (no key).
      */
     fun commitUploads(items: List<CommitItem>): List<String?> {
-        require(items.isNotEmpty())
+        require(items.isNotEmpty() && items.size <= COMMIT_BATCH) {
+            "CommitUpload batch size must be 1..$COMMIT_BATCH (got ${items.size})"
+        }
         val msg = CommitUploadOuterClass.CommitUpload.newBuilder()
             .addAllField1(items.map { item ->
                 CommitUploadOuterClass.CommitUpload.Field1Type.newBuilder()
@@ -474,16 +555,26 @@ class GooglePhotosApi(
         endpoint = "commitUpload"
         )
         resp.use {
-            val raw = it.body?.bytes() ?: throw RuntimeException("[commitUpload] Empty commit response")
+            val raw = it.body?.bytes() ?: throw GpicApiException(CoreErrorCode.NO_MEDIA_KEY, "[commitUpload] Empty commit response")
             val bytes = gunzipMaybe(raw)
+            if (bytes.isEmpty()) {
+                throw GpicApiException(CoreErrorCode.NO_MEDIA_KEY, "[commitUpload] Empty commit response")
+            }
             val parsed = try {
                 CommitUploadResponseOuterClass.CommitUploadResponse.parseFrom(bytes)
             } catch (e: Exception) {
-                throw RuntimeException("[commitUpload] bad reply (" + bytes.size + "B): " + previewBytes(bytes))
+                throw GpicApiException(
+                    CoreErrorCode.NO_MEDIA_KEY,
+                    "[commitUpload] bad reply (" + bytes.size + "B): " + previewBytes(bytes),
+                    e,
+                )
             }
             // Keys are matched to items by position, so a reply that doesn't line up is unusable.
             if (parsed.field1Count != items.size) {
-                throw RuntimeException("[commitUpload] reply has ${parsed.field1Count} items for ${items.size} uploads")
+                throw GpicApiException(
+                    CoreErrorCode.NO_MEDIA_KEY,
+                    "[commitUpload] reply has ${parsed.field1Count} items for ${items.size} uploads",
+                )
             }
             // A missing key: the bytes arrived but Photos won't make an item of them (seen with WhatsApp stickers).
             return parsed.field1List.map { r -> r.field3.mediaKey.takeIf { k -> !k.isNullOrEmpty() } }
@@ -498,7 +589,9 @@ class GooglePhotosApi(
      * Dedup is best-effort: an unreadable reply means "none found" and those files simply upload.
      */
     fun findMediaByHashes(hashes: List<ByteArray>): Map<String, String> {
-        require(hashes.isNotEmpty())
+        require(hashes.isNotEmpty() && hashes.size <= HASH_BATCH) {
+            "HashCheck batch size must be 1..$HASH_BATCH (got ${hashes.size})"
+        }
         val msg = HashCheckOuterClass.HashCheck.newBuilder()
             .setField1(
                 HashCheckOuterClass.HashCheck.Field1Type.newBuilder()
@@ -556,10 +649,12 @@ class GooglePhotosApi(
         endpoint = "createAlbum"
         )
         resp.use {
-            val bytes = it.body?.bytes() ?: throw RuntimeException("Empty create album response")
+            val bytes = it.body?.bytes() ?: throw GpicApiException(CoreErrorCode.NO_MEDIA_KEY, "Empty create album response")
             // Replies can be gzipped like the other photosdata calls.
             val parsed = CreateAlbumResponseOuterClass.CreateAlbumResponse.parseFrom(gunzipMaybe(bytes))
-            return parsed.field1.albumMediaKey.ifEmpty { throw RuntimeException("[createAlbum] no album key in reply") }
+            return parsed.field1.albumMediaKey.ifEmpty {
+                throw GpicApiException(CoreErrorCode.NO_MEDIA_KEY, "[createAlbum] no album key in reply")
+            }
         }
     }
 
@@ -593,4 +688,7 @@ internal fun nextByteFromRange(range: String?): Long {
 }
 
 /** Google Photos took the upload but returned no media key: it won't add this file to the library. */
-class RejectedByPhotosException : RuntimeException("Upload rejected: no media key")
+class RejectedByPhotosException(
+    message: String = "Upload rejected: no media key",
+    code: CoreErrorCode = CoreErrorCode.MEDIA_REJECTED,
+) : GpicApiException(code, message)

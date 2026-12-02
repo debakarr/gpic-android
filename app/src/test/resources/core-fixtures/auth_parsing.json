@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "description": "Synthetic auth-string validation, email lookup, and token-exchange form rules.",
+  "parse_cases": [
+    {
+      "id": "valid_camel_android_id",
+      "auth_string": "androidId=0000000000000001&Email=Alice@Example.com&Token=SYNTHETIC_MASTER_TOKEN_VALID&service=oauth2:https://www.googleapis.com/auth/photos.native&lang=en",
+      "valid": true,
+      "expected_fields": {
+        "android_id": "0000000000000001",
+        "email": "Alice@Example.com",
+        "service": "oauth2:https://www.googleapis.com/auth/photos.native",
+        "language": "en"
+      }
+    },
+    {
+      "id": "valid_snake_android_id",
+      "auth_string": "android_id=0000000000000002&Email=bob@example.com&Token=SYNTHETIC_MASTER_TOKEN_TWO&service=oauth2:https://www.googleapis.com/auth/photos.native",
+      "valid": true,
+      "expected_fields": {
+        "android_id": "0000000000000002",
+        "email": "bob@example.com",
+        "service": "oauth2:https://www.googleapis.com/auth/photos.native",
+        "language": "en"
+      }
+    },
+    {
+      "id": "missing_token",
+      "auth_string": "androidId=0000000000000001&Email=alice@example.com&service=oauth2:https://www.googleapis.com/auth/photos.native",
+      "valid": false,
+      "error_code": "auth_invalid",
+      "error_contains": "Token"
+    },
+    {
+      "id": "missing_android_id",
+      "auth_string": "Email=alice@example.com&Token=SYNTHETIC_MASTER_TOKEN_VALID&service=oauth2:https://www.googleapis.com/auth/photos.native",
+      "valid": false,
+      "error_code": "auth_invalid",
+      "error_contains": "androidId"
+    },
+    {
+      "id": "missing_email",
+      "auth_string": "androidId=0000000000000001&Token=SYNTHETIC_MASTER_TOKEN_VALID&service=oauth2:https://www.googleapis.com/auth/photos.native",
+      "valid": false,
+      "error_code": "auth_invalid",
+      "error_contains": "Email"
+    },
+    {
+      "id": "wrong_service_userinfo",
+      "auth_string": "androidId=0000000000000001&Email=alice@example.com&Token=SYNTHETIC_MASTER_TOKEN_VALID&service=oauth2:https://www.googleapis.com/auth/userinfo.profile",
+      "valid": false,
+      "error_code": "auth_scope",
+      "error_contains": "userinfo.profile"
+    },
+    {
+      "id": "wrong_service_drive",
+      "auth_string": "androidId=0000000000000001&Email=alice@example.com&Token=SYNTHETIC_MASTER_TOKEN_VALID&service=oauth2:https://www.googleapis.com/auth/drive",
+      "valid": false,
+      "error_code": "auth_scope",
+      "error_contains": "photos.native"
+    }
+  ],
+  "account_lookup_cases": [
+    {
+      "id": "exact_case_insensitive_match",
+      "stored_emails": ["alice@example.com", "Alice.Work@Example.com"],
+      "query": "ALICE.WORK@EXAMPLE.COM",
+      "expected_email": "Alice.Work@Example.com"
+    },
+    {
+      "id": "substring_must_not_match",
+      "stored_emails": ["alice@example.com", "alice.work@example.com"],
+      "query": "alice",
+      "expected_email": null
+    }
+  ],
+  "token_exchange_cases": [
+    {
+      "id": "excludes_caveats_and_sets_photos_app",
+      "auth_string": "androidId=0000000000000003&Email=alice@example.com&Token=SYNTHETIC_MASTER_TOKEN_THREE&service=oauth2:https://www.googleapis.com/auth/photos.native&it_caveat_types=skip&assertion_jwt=skip&token_binding_alias=skip",
+      "expected_form_present": {
+        "app": "com.google.android.apps.photos",
+        "callerPkg": "com.google.android.apps.photos",
+        "device": "0000000000000003",
+        "service": "oauth2:https://www.googleapis.com/auth/photos.native"
+      },
+      "expected_form_absent": [
+        "it_caveat_types",
+        "assertion_jwt",
+        "token_binding_alias"
+      ]
+    }
+  ]
+}

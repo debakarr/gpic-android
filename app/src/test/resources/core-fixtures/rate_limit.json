@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "description": "HTTP status classification, Retry-After parsing, 429 fallback schedule, and exponential backoff bounds.",
+  "http_status_cases": [
+    { "status": 400, "body": "INVALID_ARGUMENT", "retryable": false, "error_code": "media_rejected" },
+    { "status": 400, "body": "UNREGISTERED_ON_API_CONSOLE", "retryable": false, "error_code": "auth_invalid" },
+    { "status": 401, "body": "Unauthorized", "retryable": false, "error_code": "auth_invalid" },
+    { "status": 403, "body": "Forbidden", "retryable": false, "error_code": "auth_scope" },
+    { "status": 404, "body": "Not Found", "retryable": false, "resume_error_code": "upload_expired" },
+    { "status": 410, "body": "Gone", "retryable": false, "resume_error_code": "upload_expired" },
+    { "status": 429, "body": "PhotosFeService RPC calls per minute per user", "retryable": true, "error_code": "rate_limited" },
+    { "status": 500, "body": "Internal Server Error", "retryable": true, "error_code": "network" },
+    { "status": 502, "body": "Bad Gateway", "retryable": true, "error_code": "network" },
+    { "status": 503, "body": "Service Unavailable", "retryable": true, "error_code": "network" }
+  ],
+  "rate_limit_delay_cases": [
+    { "quota_hit": 1, "retry_after": "15", "expected_seconds": 15.0 },
+    { "quota_hit": 1, "retry_after": "0", "expected_seconds": 10.0 },
+    { "quota_hit": 1, "retry_after": "not-a-number", "expected_seconds": 10.0 },
+    { "quota_hit": 1, "retry_after": null, "expected_seconds": 10.0 },
+    { "quota_hit": 2, "retry_after": null, "expected_seconds": 20.0 },
+    { "quota_hit": 3, "retry_after": null, "expected_seconds": 40.0 },
+    { "quota_hit": 4, "retry_after": null, "expected_seconds": 60.0 },
+    { "quota_hit": 6, "retry_after": null, "expected_seconds": 60.0 }
+  ],
+  "backoff_cases": [
+    { "attempt": 0, "initial": 1.0, "factor": 2.0, "max_delay": 30.0, "min_seconds": 1.0, "max_seconds": 1.1 },
+    { "attempt": 1, "initial": 1.0, "factor": 2.0, "max_delay": 30.0, "min_seconds": 2.0, "max_seconds": 2.2 },
+    { "attempt": 2, "initial": 1.0, "factor": 2.0, "max_delay": 30.0, "min_seconds": 4.0, "max_seconds": 4.4 },
+    { "attempt": 10, "initial": 1.0, "factor": 2.0, "max_delay": 30.0, "min_seconds": 30.0, "max_seconds": 33.0 }
+  ]
+}

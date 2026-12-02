@@ -1,6 +1,11 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
 
+// Protocol contract pinned in root `core.version` (`debakarr/gpic-core`, verified by
+// `scripts/check_core_sync.py` and `CoreConformanceTest`).
+// Shared-core ADR: https://github.com/debakarr/gpic-desktop/blob/master/docs/architecture/0001-shared-core-strategy.md
+// Contract repo:   https://github.com/debakarr/gpic-core
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)

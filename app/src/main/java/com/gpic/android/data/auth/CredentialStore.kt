@@ -153,13 +153,7 @@ class CredentialStore(context: Context) {
      * token minted for the photos.native service; the userinfo.profile line (Google sign-in) that
      * sits next to it in logcat yields a token every Photos call rejects with 403.
      */
-    fun serviceProblem(authString: String): String? {
-        val svc = parseAuthParams(authString)["service"]
-            ?: return "This line has no service= field. Copy the whole line that ends in service=…photos.native."
-        if (svc.contains("photos")) return null
-        if (svc.contains("userinfo")) return "This is the Google sign-in line (userinfo.profile), not the Photos one. Every upload would fail with 403. Copy the line containing photos.native instead."
-        return "service=$svc isn't the Photos service. Copy the line containing photos.native."
-    }
+    fun serviceProblem(authString: String): String? = serviceProblemForAuth(authString)
 
     fun describeService(authString: String): String {
         val params = parseAuthParams(authString)
@@ -199,5 +193,5 @@ class CredentialStore(context: Context) {
     }
 
     fun getCredential(email: String): Credential? =
-        loadConfig().credentials.firstOrNull { it.email.equals(email, ignoreCase = true) }
+        loadConfig().findCredential(email)
 }

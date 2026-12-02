@@ -1376,7 +1376,7 @@ private const val CHECKED_BEFORE = "Already in library (checked on an earlier ru
 private const val PROGRESS_INTERVAL_MS = 250L
 private const val CHECK_PARALLEL = 32
 /** Hashes per duplicate-check request (100 took ~0.6 s) and uploads per commit request (20 took ~1.1 s). */
-private const val HASH_BATCH = 100
-private const val COMMIT_BATCH = 20
+private const val HASH_BATCH = GooglePhotosApi.HASH_BATCH
+private const val COMMIT_BATCH = GooglePhotosApi.COMMIT_BATCH
 private const val SMALL_PARALLEL = 24
 private const val SMALL_FILE_BYTES = 2L * 1024 * 1024

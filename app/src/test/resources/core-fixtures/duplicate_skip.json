@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "description": "Duplicate skip decisions (force vs exact SHA-1 vs name+size history) and safe-delete eligibility.",
+  "cases": [
+    {
+      "id": "committed_upload_delete_verified",
+      "status": "uploaded",
+      "verification": "committed",
+      "delete_policy": "delete_verified",
+      "file_modified": false,
+      "expect_deleted": true
+    },
+    {
+      "id": "exact_sha1_skip_delete_verified",
+      "status": "skipped",
+      "verification": "sha1_match",
+      "delete_policy": "delete_verified",
+      "file_modified": false,
+      "expect_deleted": true
+    },
+    {
+      "id": "name_size_skip_never_deleted",
+      "status": "skipped",
+      "verification": "name_size_match",
+      "delete_policy": "delete_verified",
+      "file_modified": false,
+      "expect_deleted": false
+    },
+    {
+      "id": "committed_upload_keep_policy",
+      "status": "uploaded",
+      "verification": "committed",
+      "delete_policy": "keep",
+      "file_modified": false,
+      "expect_deleted": false
+    },
+    {
+      "id": "modified_file_never_deleted",
+      "status": "uploaded",
+      "verification": "committed",
+      "delete_policy": "delete_verified",
+      "file_modified": true,
+      "expect_deleted": false
+    },
+    {
+      "id": "failed_upload_never_deleted",
+      "status": "failed",
+      "verification": "none",
+      "delete_policy": "delete_verified",
+      "file_modified": false,
+      "expect_deleted": false
+    },
+    {
+      "id": "cancelled_upload_never_deleted",
+      "status": "cancelled",
+      "verification": "none",
+      "delete_policy": "delete_verified",
+      "file_modified": false,
+      "expect_deleted": false
+    }
+  ]
+}

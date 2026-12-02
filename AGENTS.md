@@ -81,7 +81,7 @@ app/src/main/
     GpicApp.kt                   # Application — builds CredentialStore, DjiScanner, UploadCache
     MainActivity.kt              # entry, sets GpicTheme + NavHost
     data/
-      api/      GooglePhotosApi.kt (internal Photos API port), Retry.kt
+      api/      GooglePhotosApi.kt (internal Photos API port), CoreErrorCode.kt (gpic-core error taxonomy), Retry.kt
       auth/     AuthManager.kt (master-token exchange), CredentialStore.kt, GoogleAccountLinker.kt (stub)
       dji/      DjiScanner.kt (SAF trees + multi-file pick), FolderSet.kt (several folders: nesting, dedupe; pure), DjiFile.kt, UsbReceiver.kt
       progress/ FileProgress.kt (UploadStatus + ProgressTracker.snapshot())
@@ -129,7 +129,12 @@ docs/AUTH_LINKING_RESEARCH.md    # why silent Photos linking is impossible; Cred
 `HomeViewModel.startUpload` → `UploadManager.start(files.sortedBy sizeBytes)` → per file (coroutine `Semaphore.withPermit`): PREPARING (open check) → HASHING (SHA-1 with progress) → CHECKING (`findMediaByHash` dedup) → token (`getUploadToken`, cached for resume) → UPLOADING (streaming PUT `Content-Range`, 256KB chunks) → COMMITTING (`commitUpload`) → COMPLETED/SKIPPED/ERROR. `ProgressTracker.snapshot()` deep-copies into `progressFlow` (StateFlow drops shallow `toMap()` mutations — previously stuck at Queued).
 
 ### Internal Photos API (`data/api/GooglePhotosApi.kt`, mirrors `gphotos/api.py`)
-`android.googleapis.com/auth` (master-token → bearer) → `photos.googleapis.com/data/upload/...` (`X-GUploader-UploadID`, resumable via `bytes */size` → 308) → `photosdata-pa` protobufs (`HashCheck`, `CommitUpload`, `CreateAlbum`). `postProtoRaw` fails fast on 4xx (except 429); errors carry `[endpoint]` tags. Replies gunzipped before proto parse; hashCheck parse failure falls back to upload (dedup best-effort).
+`android.googleapis.com/auth` (master-token → bearer) → `photos.googleapis.com/data/upload/...` (`X-GUploader-UploadID`, resumable via `bytes */size` → 308) → `photosdata-pa` protobufs (`HashCheck`, `CommitUpload`, `CreateAlbum`). `postProtoRaw` fails fast on 4xx (except 429); errors carry `[endpoint]` tags and canonical `CoreErrorCode`s (`GpicApiException`). Replies gunzipped before proto parse; hashCheck parse failure falls back to upload (dedup best-effort).
+
+### Shared Protocol Contract (`core.version`, `gpic-core`)
+- Pinned to `debakarr/gpic-core` (`https://github.com/debakarr/gpic-core`) via root `core.version` (`core-v1`); shared-core ADR: `https://github.com/debakarr/gpic-desktop/blob/master/docs/architecture/0001-shared-core-strategy.md`.
+- `app/src/main/proto/*.proto` and `app/src/test/resources/core-fixtures/*.json` are kept byte-for-byte synced with the pinned tag and checked by `python3 scripts/check_core_sync.py` (and in `.github/workflows/ci.yml`).
+- `CoreConformanceTest` executes all 7 `core-fixtures/*.json` files against `Credential.kt`, `AuthManager`, `GooglePhotosApi`, `Retry`, `CoreErrorCode`, and `DeletePolicy`.
 
 ### Auth (two options, see AuthScreen)
 - **Option B (current uploader):** paste the FULL `adb logcat | grep photos.native` line (`androidId`+`Email`+`Token`+`service=...photos.native`). `AuthManager` mirrors `auth.py` exactly — never hardcode `service`. A `userinfo.profile` line 403s every call. Stored in EncryptedSharedPreferences.

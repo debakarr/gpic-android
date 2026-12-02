@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "description": "CommitUploadResponse conformance cases: positional media keys, rejected empty keys, empty/mismatched replies.",
+  "cases": [
+    {
+      "id": "single_commit_media_key",
+      "item_count": 1,
+      "response_b64": "Cg8aDQoLTUtfQ09NTUlUXzE=",
+      "expect_ok": true,
+      "expected_keys": ["MK_COMMIT_1"]
+    },
+    {
+      "id": "batch_with_rejected_empty_key",
+      "item_count": 3,
+      "response_b64": "CggaBgoETUtfQQoCGgAKCBoGCgRNS19D",
+      "expect_ok": true,
+      "expected_keys": ["MK_A", null, "MK_C"],
+      "rejected_indices": [1],
+      "single_item_error_code": "no_media_key"
+    },
+    {
+      "id": "empty_reply_rejected",
+      "item_count": 1,
+      "response_b64": "",
+      "expect_ok": false,
+      "error_code": "no_media_key"
+    },
+    {
+      "id": "mismatched_reply_count_rejected",
+      "item_count": 2,
+      "response_b64": "Cg8aDQoLTUtfQ09NTUlUXzE=",
+      "expect_ok": false,
+      "error_code": "no_media_key"
+    }
+  ]
+}

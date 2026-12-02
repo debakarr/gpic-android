@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "description": "Cross-platform path normalization, supported extension checks, and AUTO album derivation.",
+  "cases": [
+    {
+      "id": "windows_uppercase_jpg",
+      "path": "C:\\Photos\\Trip\\IMG_001.JPG",
+      "expected_extension": ".jpg",
+      "supported": true,
+      "expected_auto_album": "Trip"
+    },
+    {
+      "id": "windows_mp4",
+      "path": "C:\\Photos\\DJI_Action4\\clip.MP4",
+      "expected_extension": ".mp4",
+      "supported": true,
+      "expected_auto_album": "DJI_Action4"
+    },
+    {
+      "id": "windows_raw_dng",
+      "path": "D:\\RAW\\shot.DNG",
+      "expected_extension": ".dng",
+      "supported": true,
+      "expected_auto_album": "RAW"
+    },
+    {
+      "id": "macos_heic",
+      "path": "/Users/alice/Pictures/Holiday/pic.HEIC",
+      "expected_extension": ".heic",
+      "supported": true,
+      "expected_auto_album": "Holiday"
+    },
+    {
+      "id": "linux_mkv",
+      "path": "/home/alice/media/clip.mkv",
+      "expected_extension": ".mkv",
+      "supported": true,
+      "expected_auto_album": "media"
+    },
+    {
+      "id": "posix_root_fallback_album",
+      "path": "/IMG_002.jpg",
+      "expected_extension": ".jpg",
+      "supported": true,
+      "expected_auto_album": "Uploads"
+    },
+    {
+      "id": "windows_root_fallback_album",
+      "path": "C:\\notes.txt",
+      "expected_extension": ".txt",
+      "supported": false,
+      "expected_auto_album": "Uploads"
+    },
+    {
+      "id": "no_extension_unsupported",
+      "path": "/tmp/README",
+      "expected_extension": "",
+      "supported": false,
+      "expected_auto_album": "tmp"
+    }
+  ]
+}

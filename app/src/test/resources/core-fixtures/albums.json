@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "description": "CreateAlbum and AddMediaToAlbum protobuf request/response conformance cases.",
+  "create_album_cases": [
+    {
+      "id": "create_album_success",
+      "album_name": "Vacation 2026",
+      "media_keys": ["MK_1", "MK_2"],
+      "response_b64": "Cg0KC0FMQlVNX0tFWV8x",
+      "expect_ok": true,
+      "expected_album_key": "ALBUM_KEY_1",
+      "expected_request_fields": {
+        "field3": 1,
+        "field7_field1": 3
+      }
+    },
+    {
+      "id": "create_album_empty_key_fails",
+      "album_name": "Empty Album",
+      "media_keys": ["MK_1"],
+      "response_b64": "CgA=",
+      "expect_ok": false
+    }
+  ],
+  "add_media_to_album_cases": [
+    {
+      "id": "add_media_batch",
+      "album_media_key": "ALBUM_KEY_1",
+      "media_keys": ["MK_1", "MK_2", "MK_3"],
+      "expected_request_fields": {
+        "field5_field1": 2
+      }
+    }
+  ]
+}

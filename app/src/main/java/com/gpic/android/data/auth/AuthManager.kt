@@ -1,6 +1,9 @@
 package com.gpic.android.data.auth
 
 import android.util.Log
+import com.gpic.android.data.api.CoreErrorCode
+import com.gpic.android.data.api.GpicApiException
+import com.gpic.android.data.api.classifyHttpError
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.FormBody
@@ -72,7 +75,8 @@ class AuthManager(
 
         // Fail fast with actionable message instead of cryptic HTTP 400.
         if (authString.isBlank() || androidId.isBlank() || email.isBlank() || masterToken.isBlank()) {
-            throw RuntimeException(
+            throw GpicApiException(
+                CoreErrorCode.AUTH_INVALID,
                 "Auth string incomplete: need androidId, Email and Token. " +
                 "Re-copy the FULL logcat line (androidId=...&Email=...&Token=...&service=...). " +
                 "No OAuth client / SHA-1 setup needed — GPic reuses the Photos app registration."
@@ -116,16 +120,20 @@ class AuthManager(
             if (!resp.isSuccessful) {
                 val body = resp.body?.string()?.take(800) ?: ""
                 if ("UNREGISTERED_ON_API_CONSOLE" in body || "UNREFISTERED_ON_API_CONSOLE" in body) {
-                    throw RuntimeException(
+                    throw GpicApiException(
+                        CoreErrorCode.AUTH_INVALID,
                         "Auth failed HTTP ${resp.code}: Google says this app is not registered for the requested service. " +
                         "GPic reuses the Photos app registration, so you do NOT need your own SHA-1/OAuth client. " +
                         "Fix: re-copy the FULL Photos logcat line including service=... (usually oauth2:https://www.googleapis.com/auth/photos.native), " +
                         "reopen Google Photos once, then paste again. Detail: $body"
                     )
                 }
-                throw RuntimeException("Auth failed HTTP ${resp.code}: $body")
+                throw GpicApiException(
+                    classifyHttpError(resp.code, body, endpoint = "auth"),
+                    "Auth failed HTTP ${resp.code}: $body"
+                )
             }
-            val text = resp.body?.string() ?: throw RuntimeException("Empty auth response")
+            val text = resp.body?.string() ?: throw GpicApiException(CoreErrorCode.AUTH_INVALID, "Empty auth response")
             val parsed = mutableMapOf<String, String>()
             text.lines().forEach { line ->
                 val t = line.trim()
@@ -135,7 +143,10 @@ class AuthManager(
                 }
             }
             // Keys only: the body can carry other credentials.
-            val authToken = parsed["Auth"] ?: throw RuntimeException("Auth response missing Auth token (fields: ${parsed.keys.joinToString()})")
+            val authToken = parsed["Auth"] ?: throw GpicApiException(
+                CoreErrorCode.AUTH_INVALID,
+                "Auth response missing Auth token (fields: ${parsed.keys.joinToString()})"
+            )
             val expiryStr = parsed["Expiry"] ?: "0"
             val expiryLong = expiryStr.toLongOrNull() ?: 0L
             // If expiry is 0, default to 1 hour
