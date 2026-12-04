@@ -19,6 +19,8 @@ import com.gpic.android.camera.osmosis.camera.PathAddressing
 import com.gpic.android.camera.osmosis.core.CameraFile
 import com.gpic.android.data.auth.AppConfig
 import com.gpic.android.data.auth.Credential
+import com.gpic.android.data.cache.RunHistoryEntry
+import com.gpic.android.data.cache.RunHistoryStore
 import com.gpic.android.data.cleanup.AgeRule
 import com.gpic.android.data.cleanup.AgeUnit
 import com.gpic.android.data.cleanup.isOlderThan
@@ -177,6 +179,10 @@ class HomeViewModel(
     private val _selection = MutableStateFlow<Set<String>>(emptySet())
     val selection: StateFlow<Set<String>> = _selection.asStateFlow()
 
+    private val runHistoryStore = RunHistoryStore(context)
+    private val _runHistory = MutableStateFlow(runHistoryStore.load())
+    val runHistory: StateFlow<List<RunHistoryEntry>> = _runHistory.asStateFlow()
+
     fun progressFor(key: String): Flow<FileProgress?> =
         _state.map { it.progressMap[key] }.distinctUntilChanged()
 
@@ -187,7 +193,10 @@ class HomeViewModel(
     /** Free-up-space folder contents (unfiltered) and photo EXIF dates read so far (-1 = none). */
     private var cleanupAll: List<DjiFile> = emptyList()
     private val exifCache = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private var scanJob: kotlinx.coroutines.Job? = null
     private var cleanupJob: kotlinx.coroutines.Job? = null
+    private var filterJob: kotlinx.coroutines.Job? = null
+    @Volatile private var cleanupListing: Boolean = false
     private var statsJob: kotlinx.coroutines.Job? = null
     private var uiTickerJob: kotlinx.coroutines.Job? = null
     private val speedEstimator = SpeedEstimator()
@@ -329,16 +338,26 @@ class HomeViewModel(
 
     /** Adds a folder to the Phone / USB list (switching from picked files to folders) and rescans them all. */
     fun addDjiFolder(uri: Uri) = viewModelScope.launch {
+        if (_state.value.source != Source.DEVICE) {
+            cleanupJob?.cancel()
+            filterJob?.cancel()
+        }
         scanner.takePersistablePermission(uri)
         // A camera folder's name is an IPC to its provider: not on the main thread.
         val label = withContext(Dispatchers.IO) { scanner.folderLabel(uri) }
-        val current = if (_state.value.djiSource == "folder") _state.value.djiFolders else emptyList()
+        val current = if (_state.value.source == Source.DEVICE && _state.value.djiSource == "folder") {
+            _state.value.djiFolders
+        } else if (prefs.getStringSet("last_dji_files", null).isNullOrEmpty()) {
+            loadFolders(DJI_FOLDERS, "last_dji_uri")
+        } else {
+            emptyList()
+        }
         val (folders, note) = addFolder(current, uri, recursive = true, label = label)
         prefs.edit().remove("last_dji_files").apply()
         saveFolders(DJI_FOLDERS, "last_dji_uri", folders)
         // Folders taken off the list, or the new one when it was already covered, give their permission back.
         val dropped = (_state.value.djiFolders.map { it.uri } + uri) - folders.mapTo(HashSet()) { it.uri }
-        _state.update { it.copy(djiFolders = folders, djiSource = "folder") }
+        _state.update { it.copy(source = Source.DEVICE, djiFolders = folders, djiSource = "folder") }
         releaseUnused(dropped)
         scanDjiFolders(note)
     }
@@ -365,7 +384,8 @@ class HomeViewModel(
             _state.update { it.copy(djiFolders = emptyList()) }
             releaseUnused(old)
         }
-        viewModelScope.launch {
+        scanJob?.cancel()
+        scanJob = viewModelScope.launch {
             _state.value = _state.value.copy(isScanning = true, scanError = null, djiSource = "files", scanNote = null)
             try {
                 // filesFromUris already returns smallest-first sorted
@@ -376,6 +396,8 @@ class HomeViewModel(
                     isScanning = false,
                     scanError = if (files.isEmpty()) "The picked files are gone or aren't photos/videos — choose again" else null
                 )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _state.value = _state.value.copy(isScanning = false, scanError = e.message)
             }
@@ -383,11 +405,12 @@ class HomeViewModel(
     }
 
     fun clearSources() {
+        scanJob?.cancel()
         prefs.edit().remove("last_dji_files").apply()
         saveFolders(DJI_FOLDERS, "last_dji_uri", emptyList())
         val old = _state.value.djiFolders.map { it.uri }
         clearSelection()
-        _state.value = _state.value.copy(djiFolders = emptyList(), djiSource = "none", djiFiles = emptyList(), libraryRan = false, scanNote = null)
+        _state.value = _state.value.copy(djiFolders = emptyList(), djiSource = "none", djiFiles = emptyList(), libraryRan = false, scanNote = null, isScanning = false)
         releaseUnused(old)
     }
 
@@ -398,6 +421,14 @@ class HomeViewModel(
 
     fun toggleSelection(key: String) {
         _selection.update { if (key in it) it - key else it + key }
+    }
+
+    fun toggleGroupSelection(keys: List<String>) {
+        if (keys.isEmpty()) return
+        val keySet = keys.toSet()
+        _selection.update { sel ->
+            if (keys.all { it in sel }) sel - keySet else sel + keySet
+        }
     }
 
     fun selectAllVisible() {
@@ -537,7 +568,8 @@ class HomeViewModel(
     private fun scanDjiFolders(note: String? = null) {
         val folders = _state.value.djiFolders.map { it.uri }
         if (folders.isEmpty()) return
-        viewModelScope.launch {
+        scanJob?.cancel()
+        scanJob = viewModelScope.launch {
             _state.value = _state.value.copy(isScanning = true, scanError = null)
             try {
                 val left = mutableListOf<String>()
@@ -561,6 +593,8 @@ class HomeViewModel(
                         else -> null
                     },
                 )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _state.value = _state.value.copy(isScanning = false, scanError = e.message)
             }
@@ -585,17 +619,21 @@ class HomeViewModel(
         }
     }
 
-    fun selectSource(source: Source) {
+    fun selectSource(source: Source, restore: Boolean = true) {
         if (_state.value.uploadRunning || source == _state.value.source) return
         cleanupJob?.cancel()
+        filterJob?.cancel()
+        scanJob?.cancel()
         clearSelection()
         _state.update {
             it.copy(source = source, djiFiles = emptyList(), libraryRan = false, djiSource = "none",
                 isScanning = false, scanError = null, cleanup = it.cleanup.copy(progress = null, error = null))
         }
-        when (source) {
-            Source.DEVICE -> restoreDeviceSelection()
-            Source.CLEANUP -> scanCleanup()
+        if (restore) {
+            when (source) {
+                Source.DEVICE -> restoreDeviceSelection()
+                Source.CLEANUP -> scanCleanup()
+            }
         }
     }
 
@@ -650,15 +688,24 @@ class HomeViewModel(
         cleanupAll = emptyList()
         setCleanup { it.copy(folders = folders, note = null, error = null, inFolder = 0) }
         releaseUnused(listOf(uri))
-        if (folders.isEmpty()) { cleanupJob?.cancel(); setCleanup { it.copy(progress = null) }; setList(emptyList()) } else scanCleanup()
+        if (folders.isEmpty()) {
+            filterJob?.cancel()
+            cleanupJob?.cancel()
+            setCleanup { it.copy(progress = null) }
+            setList(emptyList())
+        } else {
+            scanCleanup()
+        }
     }
 
     fun setCleanupRule(rule: AgeRule) {
         // At least 1: "older than 0 days" would select (and delete) everything.
         val r = rule.copy(amount = rule.amount.coerceIn(1, AgeRule.MAX_AMOUNT))
+        val prev = _state.value.cleanup.rule
+        if (r == prev) return
         prefs.edit().putInt("cleanup_amount", r.amount).putString("cleanup_unit", r.unit.name).apply()
         _state.update { it.copy(cleanup = it.cleanup.copy(rule = r)) }
-        filterCleanup()
+        filterCleanup(debounceMs = if (r.amount != prev.amount) CLEANUP_FILTER_DEBOUNCE_MS else 0L)
     }
 
     fun setCleanupRecursive(on: Boolean) {
@@ -673,12 +720,15 @@ class HomeViewModel(
         val picked = _state.value.cleanup.folders
         if (picked.isEmpty()) return
         val recursive = _state.value.cleanup.recursive
+        filterJob?.cancel()
         cleanupJob?.cancel()
         cleanupJob = viewModelScope.launch {
+            cleanupListing = true
             setCleanup { it.copy(progress = "Listing ${it.folderNames}…", error = null, note = note) }
             try {
                 val unreadable = mutableListOf<Uri>()
                 cleanupAll = com.gpic.android.util.Perf.log("cleanup scan") { scanner.listTrees(picked.map { it.uri }, recursive, unreadable = unreadable) }
+                cleanupListing = false
                 val lost = picked.filter { it.uri in unreadable }
                 if (lost.size == picked.size) throw SecurityException("no folder readable")
                 setCleanup { it.copy(inFolder = cleanupAll.size, note = listOfNotNull(note, lost.takeIf { l -> l.isNotEmpty() }?.let { l ->
@@ -692,14 +742,19 @@ class HomeViewModel(
                 cleanupAll = emptyList()
                 setCleanup { it.copy(progress = null, inFolder = 0, error = if (e is SecurityException) "Lost access to ${if (picked.size == 1) "the folder" else "the folders"}. Remove and add ${if (picked.size == 1) "it" else "them"} again." else "Couldn't read the folder: ${e.message}") }
                 setList(emptyList())
+            } finally {
+                cleanupListing = false
             }
         }
     }
 
-    private fun filterCleanup() {
-        if (_state.value.uploadRunning || _state.value.cleanup.folders.isEmpty()) return
-        cleanupJob?.cancel()
-        cleanupJob = viewModelScope.launch { applyAgeFilter() }
+    private fun filterCleanup(debounceMs: Long = CLEANUP_FILTER_DEBOUNCE_MS) {
+        if (_state.value.uploadRunning || _state.value.cleanup.folders.isEmpty() || cleanupListing) return
+        filterJob?.cancel()
+        filterJob = viewModelScope.launch {
+            if (debounceMs > 0L) delay(debounceMs)
+            applyAgeFilter()
+        }
     }
 
     private suspend fun applyAgeFilter() {
@@ -796,13 +851,25 @@ class HomeViewModel(
         )
     }
 
-    fun startCameraUpload(targets: List<UploadTarget>? = null, deleteAfterOverride: Boolean? = null) =
-        startUpload(
-            _state.value.cameraFilteredFiles,
-            isCleanup = false,
-            targets = targets,
-            deleteAfterOverride = deleteAfterOverride,
-        )
+    fun startCameraUpload(
+        only: List<DjiFile>? = null,
+        targets: List<UploadTarget>? = null,
+        deleteAfterOverride: Boolean? = null,
+    ) = startUpload(
+        only ?: _state.value.cameraFilteredFiles,
+        isCleanup = false,
+        targets = targets,
+        deleteAfterOverride = deleteAfterOverride,
+    )
+
+    fun clearNotice() {
+        _state.update { it.copy(notice = null) }
+    }
+
+    fun clearRunHistory() {
+        runHistoryStore.clear()
+        _runHistory.value = emptyList()
+    }
 
     fun dismissUploadBar() {
         if (_state.value.uploadRunning) return
@@ -887,6 +954,7 @@ class HomeViewModel(
                 isPending = true,
             )
         }
+        val runStartedMs = System.currentTimeMillis()
         viewModelScope.launch {
             batchCancelled = false
             uploadUiDismissed = false
@@ -936,6 +1004,33 @@ class HomeViewModel(
                     activeTargetEmail = null,
                 )
                 refreshUploadUiState()
+                val finalUi = _uploadUiState.value
+                if (finalUi.phase.isFinished && (finalUi.doneCount > 0 || finalUi.cancelled > 0 || finalUi.wasCancelled)) {
+                    val finishedAt = System.currentTimeMillis()
+                    val sourceLabel = when {
+                        fromCamera -> "Camera"
+                        cleanupRun -> "Free up space"
+                        else -> "Library"
+                    }
+                    val entry = RunHistoryEntry(
+                        id = "${runStartedMs}-${finalUi.totalFiles}",
+                        timestampMs = finishedAt,
+                        sourceLabel = sourceLabel,
+                        targetEmails = activeTargets.map { it.credential.email },
+                        totalFiles = finalUi.totalFiles,
+                        totalBytes = finalUi.totalBytes,
+                        uploaded = finalUi.uploaded,
+                        alreadyThere = finalUi.alreadyThere,
+                        skipped = finalUi.skipped,
+                        rejected = finalUi.rejected,
+                        failed = finalUi.failed,
+                        cancelled = finalUi.cancelled,
+                        deleted = finalUi.deleted,
+                        wasCancelled = finalUi.wasCancelled,
+                        durationMs = (finishedAt - runStartedMs).coerceAtLeast(0L),
+                    )
+                    _runHistory.value = runHistoryStore.record(entry)
+                }
                 UploadService.stop(context)
                 // A cancel or a failure can leave a full or partial camera copy behind.
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) refreshStaged()
@@ -1351,6 +1446,9 @@ class HomeViewModel(
 
     override fun onCleared() {
         batchCancelled = true
+        scanJob?.cancel()
+        cleanupJob?.cancel()
+        filterJob?.cancel()
         uiTickerJob?.cancel()
         uploadManager?.cancel()
         cameraLink?.disconnect()
@@ -1362,6 +1460,7 @@ class HomeViewModel(
         private const val DJI_FOLDERS = "dji_folders"
         private const val CLEANUP_FOLDERS = "cleanup_folders"
         private const val UI_STATE_INTERVAL_MS = 250L
+        private const val CLEANUP_FILTER_DEBOUNCE_MS = 350L
     }
 }
 

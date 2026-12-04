@@ -30,16 +30,24 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.pullToRefresh
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -65,7 +73,9 @@ import com.gpic.android.data.thumb.ThumbRequest
 import com.gpic.android.data.thumb.isRawOrUnsupported
 import com.gpic.android.data.upload.UploadTarget
 import com.gpic.android.data.upload.UriSource
+import com.gpic.android.ui.components.AccountAvatar
 import com.gpic.android.ui.components.AccountModalSheet
+import com.gpic.android.ui.components.AuthRequiredBanner
 import com.gpic.android.ui.components.DeleteAfterUploadConfirmDialog
 import com.gpic.android.ui.components.RemoveAccountDialog
 import com.gpic.android.ui.components.StatusCard
@@ -91,10 +101,31 @@ fun LibraryScreen(
     contentWindowInsets: WindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal),
 ) {
     val state by vm.state.collectAsState()
+    val uploadUiState by vm.uploadUiState.collectAsState()
     val groups by vm.groups.collectAsState()
     val selection by vm.selection.collectAsState()
     val selecting = selection.isNotEmpty()
     val visibleCount = remember(groups) { groups.sumOf { it.items.size } }
+    val selectedFiles = remember(selection, state.files) {
+        if (selection.isEmpty()) emptyList() else state.files.filter { it.key in selection }
+    }
+    val selectedBytes = remember(selectedFiles) { selectedFiles.sumOf { it.sizeBytes } }
+
+    val ran = state.libraryRan && state.progressMap.isNotEmpty()
+    val settledStatuses = remember { setOf(UploadStatus.COMPLETED, UploadStatus.SKIPPED, UploadStatus.REJECTED) }
+    val retryableStatuses = remember { setOf(UploadStatus.ERROR, UploadStatus.CANCELLED) }
+    val retryableFiles = remember(ran, state.files, state.progressMap) {
+        if (!ran) emptyList()
+        else state.files.filter { state.progressMap[it.key]?.status in retryableStatuses }
+    }
+    val unUploadedFiles = remember(ran, state.files, state.progressMap) {
+        if (!ran) state.files
+        else state.files.filter {
+            val st = state.progressMap[it.key]?.status
+            st == null || (st !in settledStatuses && st !in retryableStatuses)
+        }
+    }
+    val unUploadedBytes = remember(unUploadedFiles) { unUploadedFiles.sumOf { it.sizeBytes } }
 
     val context = LocalContext.current
     val imageLoader = remember(context) { (context.applicationContext as? GpicApp)?.imageLoader }
@@ -207,7 +238,13 @@ fun LibraryScreen(
                             Icon(Icons.Default.Close, contentDescription = "Close selection")
                         }
                     },
-                    title = { Text("${selection.size} selected") },
+                    title = {
+                        Text(
+                            text = "${selection.size} selected · ${formatSize(selectedBytes)}",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
                     actions = {
                         val allSelected = visibleCount > 0 && selection.size == visibleCount
                         TextButton(onClick = { if (allSelected) vm.clearSelection() else vm.selectAllVisible() }) {
@@ -253,6 +290,7 @@ fun LibraryScreen(
                     canRetry = canUpload && retryableSelected > 0,
                     canDelete = !busy,
                     canAddToAlbum = !busy && state.hasAuth && state.authProblem == null,
+                    addNavigationInset = !uploadUiState.showBar,
                     onUpload = {
                         if (state.source == Source.CLEANUP) confirmCleanupSelection = true else showSelectedUploadConfirm = true
                     },
@@ -278,21 +316,19 @@ fun LibraryScreen(
                     ScrollToTopFab(visible = scrolledDown, onClick = toTop)
                     val ready = state.files.isNotEmpty() && !busy && state.hasAuth && state.authProblem == null &&
                         state.cleanup.progress.let { it == null || state.source != Source.CLEANUP }
-                    val ran = state.libraryRan && state.progressMap.isNotEmpty()
-                    val retryable = if (ran) state.files.count { ListFilter.FAILED.matches(state.progressMap[it.key]?.status) } else 0
-                    if (ready && ran && retryable > 0) {
+                    if (ready && retryableFiles.isNotEmpty()) {
                         ExtendedFloatingActionButton(
                             onClick = { vm.retryFailed() },
                             icon = { Icon(Icons.Default.Refresh, null) },
-                            text = { Text("Retry ${plural(retryable, "file")}") },
+                            text = { Text("Retry ${plural(retryableFiles.size, "file")}") },
                         )
                     }
-                    if (ready && !ran) {
+                    if (ready && unUploadedFiles.isNotEmpty()) {
                         val cleanup = state.source == Source.CLEANUP
                         ExtendedFloatingActionButton(
                             onClick = { if (cleanup) confirmCleanup = true else showUploadConfirm = true },
                             icon = { Icon(if (cleanup) Icons.Default.CleaningServices else Icons.Default.CloudUpload, null) },
-                            text = { Text("${if (cleanup) "Back up & delete" else "Upload"} ${state.files.size} · ${formatSize(state.filesBytes)}") },
+                            text = { Text("${if (cleanup) "Back up & delete" else "Upload"} ${unUploadedFiles.size} · ${formatSize(unUploadedBytes)}") },
                         )
                     }
                 }
@@ -313,13 +349,39 @@ fun LibraryScreen(
                 onSelectAll = vm::selectAllTypes,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
             )
-            InlineStatusStrip(state = state)
-
             val refreshing = state.isScanning || state.cleanup.progress != null
-            PullToRefreshBox(
-                isRefreshing = refreshing,
-                onRefresh = { if (!busy) vm.rescanActive() },
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+            var userRefreshing by remember { mutableStateOf(false) }
+            LaunchedEffect(refreshing) {
+                if (!refreshing) userRefreshing = false
+            }
+            InlineStatusStrip(state = state, showProgressBar = !(userRefreshing && refreshing))
+            if (state.djiFiles.isNotEmpty() && (!state.hasAuth || state.authProblem != null)) {
+                AuthRequiredBanner(
+                    hasAuth = state.hasAuth,
+                    authProblem = state.authProblem,
+                    fileCount = state.files.size.takeIf { it > 0 } ?: state.djiFiles.size,
+                    onFixAuth = onNavigateAuth,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+            }
+
+            val pullState = rememberPullToRefreshState()
+            val canPullRefresh = !busy && state.djiSource != "none"
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .pullToRefresh(
+                        isRefreshing = userRefreshing && refreshing,
+                        state = pullState,
+                        enabled = canPullRefresh,
+                        onRefresh = {
+                            if (!busy) {
+                                userRefreshing = true
+                                vm.rescanActive()
+                            }
+                        },
+                    ),
             ) {
                 when {
                     groups.isNotEmpty() -> {
@@ -333,6 +395,7 @@ fun LibraryScreen(
                             onTap = onOpenViewer,
                             onLongPress = vm::startSelection,
                             onToggleSelect = vm::toggleSelection,
+                            onToggleGroup = vm::toggleGroupSelection,
                         )
                     }
                     refreshing -> {
@@ -340,7 +403,11 @@ fun LibraryScreen(
                             Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                             contentAlignment = Alignment.Center,
                         ) {
-                            CircularProgressIndicator()
+                            Text(
+                                text = state.cleanup.progress ?: "Scanning…",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                     state.djiFiles.isNotEmpty() -> {
@@ -361,6 +428,11 @@ fun LibraryScreen(
                         )
                     }
                 }
+                PullToRefreshDefaults.Indicator(
+                    state = pullState,
+                    isRefreshing = userRefreshing && refreshing,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
             }
         }
     }
@@ -428,21 +500,39 @@ fun LibraryScreen(
     }
 
     if (showUploadConfirm && state.config.credentials.isNotEmpty()) {
+        val sourceDesc = when {
+            state.djiSource == "files" -> "Selected files"
+            state.djiFolders.size > 1 -> "${state.djiFolders.size} folders"
+            state.djiFolders.size == 1 -> state.djiFolders[0].label
+            else -> "Library"
+        }
+        val filesToUpload = unUploadedFiles.ifEmpty { state.files }
+        val bytesToUpload = filesToUpload.sumOf { it.sizeBytes }
         UploadConfirmSheet(
-            title = "Upload ${plural(state.files.size, "file")}",
-            subtitle = "${formatSize(state.filesBytes)} · ${state.djiFolders.firstOrNull()?.label ?: "Library"}",
+            title = "Upload ${plural(filesToUpload.size, "file")}",
+            subtitle = "${formatSize(bytesToUpload)} · $sourceDesc",
             credentials = state.config.credentials,
             activeEmail = state.authEmail,
             serviceProblem = vm::serviceProblem,
             isCamera = false,
             cameraStream = state.config.cameraStream,
             deleteAfterUpload = state.config.deleteAfterUpload,
+            onFixAccount = {
+                showUploadConfirm = false
+                onNavigateAuth()
+            },
             onConfirm = { targets, deleteAfter ->
                 showUploadConfirm = false
                 if (deleteAfter) {
-                    pendingDeleteConfirm = Triple(state.files, targets, false)
+                    pendingDeleteConfirm = Triple(filesToUpload, targets, false)
                 } else {
-                    pendingUploadAction = { vm.startUpload(targets = targets, deleteAfterOverride = false) }
+                    pendingUploadAction = {
+                        vm.startUpload(
+                            only = if (ran) filesToUpload else null,
+                            targets = targets,
+                            deleteAfterOverride = false,
+                        )
+                    }
                     launchWithNotif()
                 }
             },
@@ -451,10 +541,6 @@ fun LibraryScreen(
     }
 
     if (showSelectedUploadConfirm && state.config.credentials.isNotEmpty()) {
-        val selectedFiles = remember(selection, state.files) {
-            state.files.filter { it.key in selection }
-        }
-        val selectedBytes = remember(selectedFiles) { selectedFiles.sumOf { it.sizeBytes } }
         UploadConfirmSheet(
             title = "Upload ${plural(selectedFiles.size, "selected file")}",
             subtitle = formatSize(selectedBytes),
@@ -464,6 +550,10 @@ fun LibraryScreen(
             isCamera = false,
             cameraStream = state.config.cameraStream,
             deleteAfterUpload = state.config.deleteAfterUpload,
+            onFixAccount = {
+                showSelectedUploadConfirm = false
+                onNavigateAuth()
+            },
             onConfirm = { targets, deleteAfter ->
                 showSelectedUploadConfirm = false
                 if (deleteAfter) {
@@ -497,7 +587,7 @@ fun LibraryScreen(
                 pendingDeleteConfirm = null
                 pendingUploadAction = {
                     if (selectedOnly) vm.uploadSelected(targets = targets, deleteAfterOverride = true)
-                    else vm.startUpload(targets = targets, deleteAfterOverride = true)
+                    else vm.startUpload(only = filesToDelete, targets = targets, deleteAfterOverride = true)
                 }
                 launchWithNotif()
             },
@@ -507,19 +597,22 @@ fun LibraryScreen(
 
     if (confirmCleanup || confirmCleanupSelection) {
         val selectedOnly = confirmCleanupSelection
-        val targets = remember(selectedOnly, selection, state.files) {
-            if (selectedOnly) state.files.filter { it.key in selection } else state.files
+        val targets = remember(selectedOnly, selectedFiles, unUploadedFiles, state.files) {
+            if (selectedOnly) selectedFiles else unUploadedFiles.ifEmpty { state.files }
         }
         val targetBytes = remember(targets) { targets.sumOf { it.sizeBytes } }
-        val activeCred = remember(state.config.credentials, state.authEmail) {
-            state.config.credentials.firstOrNull { it.email.equals(state.authEmail, ignoreCase = true) }
-                ?: state.config.credentials.firstOrNull()
+        val validCreds = remember(state.config.credentials) {
+            state.config.credentials.filter { vm.serviceProblem(it.authString) == null }
         }
-        var selectedAccountIds by remember(state.config.credentials, activeCred?.accountId, confirmCleanup, confirmCleanupSelection) {
+        val activeCred = remember(validCreds, state.authEmail) {
+            validCreds.firstOrNull { it.email.equals(state.authEmail, ignoreCase = true) }
+                ?: validCreds.firstOrNull()
+        }
+        var selectedAccountIds by remember(validCreds, activeCred?.accountId, confirmCleanup, confirmCleanupSelection) {
             mutableStateOf(setOfNotNull(activeCred?.accountId))
         }
-        val chosenUploadTargets = remember(state.config.credentials, selectedAccountIds) {
-            state.config.credentials.filter { it.accountId in selectedAccountIds }.map { UploadTarget(it) }
+        val chosenUploadTargets = remember(validCreds, selectedAccountIds) {
+            validCreds.filter { it.accountId in selectedAccountIds }.map { UploadTarget(it) }
         }
         AlertDialog(
             onDismissRequest = { confirmCleanup = false; confirmCleanupSelection = false },
@@ -553,14 +646,21 @@ fun LibraryScreen(
                         activeEmail = state.authEmail,
                         selectedIds = selectedAccountIds,
                         onToggle = { cred ->
-                            selectedAccountIds = if (cred.accountId in selectedAccountIds) {
-                                selectedAccountIds - cred.accountId
-                            } else {
-                                selectedAccountIds + cred.accountId
+                            if (vm.serviceProblem(cred.authString) == null) {
+                                selectedAccountIds = if (cred.accountId in selectedAccountIds) {
+                                    selectedAccountIds - cred.accountId
+                                } else {
+                                    selectedAccountIds + cred.accountId
+                                }
                             }
                         },
                         serviceProblem = vm::serviceProblem,
                         deleteAfterUpload = true,
+                        onFixAccount = {
+                            confirmCleanup = false
+                            confirmCleanupSelection = false
+                            onNavigateAuth()
+                        },
                     )
                 }
             },
@@ -574,7 +674,7 @@ fun LibraryScreen(
                         confirmCleanupSelection = false
                         pendingUploadAction = {
                             if (wasSel) vm.uploadSelected(targets = uploadTargets)
-                            else vm.startUpload(targets = uploadTargets)
+                            else vm.startUpload(only = targets, targets = uploadTargets)
                         }
                         launchWithNotif()
                     },
@@ -587,16 +687,24 @@ fun LibraryScreen(
     }
 
     if (confirmDelete) {
-        val selCount = selection.size
-        val selBytes = remember(selection, state.files) {
-            state.files.filter { it.key in selection }.sumOf { it.sizeBytes }
+        val selCount = selectedFiles.size
+        val isUsb = remember(selectedFiles) {
+            selectedFiles.isNotEmpty() && selectedFiles.all { it.uri?.authority == UriSource.MTP_AUTHORITY }
+        }
+        val mixedUsb = remember(selectedFiles) {
+            !isUsb && selectedFiles.any { it.uri?.authority == UriSource.MTP_AUTHORITY }
+        }
+        val locationDesc = when {
+            isUsb -> "from the USB camera"
+            mixedUsb -> "from the USB camera and this device"
+            else -> "from this device"
         }
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             icon = { Icon(Icons.Default.DeleteForever, null) },
             title = { Text("Delete ${plural(selCount, "file")}?") },
             text = {
-                Text("This permanently deletes ${plural(selCount, "selected file")} (${formatSize(selBytes)}) from this device. Copies already in Google Photos stay there.")
+                Text("This permanently deletes ${plural(selCount, "selected file")} (${formatSize(selectedBytes)}) $locationDesc. Copies already in Google Photos stay there.")
             },
             confirmButton = {
                 Button(
@@ -659,6 +767,7 @@ private fun LibraryMediaGrid(
     onTap: (Int) -> Unit,
     onLongPress: (String) -> Unit,
     onToggleSelect: (String) -> Unit,
+    onToggleGroup: (List<String>) -> Unit,
 ) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 108.dp),
@@ -672,12 +781,20 @@ private fun LibraryMediaGrid(
         groups.forEach { group ->
             val groupStart = offset
             offset += group.items.size
+            val groupKeys = group.items.map { it.key }
+            val allGroupSelected = selecting && groupKeys.isNotEmpty() && groupKeys.all { it in selection }
             item(
                 key = "hdr:${group.id}",
                 span = { GridItemSpan(maxLineSpan) },
                 contentType = { "header" },
             ) {
-                DateSectionHeader(label = group.label, count = group.items.size)
+                DateSectionHeader(
+                    label = group.label,
+                    count = group.items.size,
+                    selecting = selecting,
+                    allSelected = allGroupSelected,
+                    onToggleGroup = { onToggleGroup(groupKeys) },
+                )
             }
             itemsIndexed(
                 items = group.items,
@@ -701,10 +818,17 @@ private fun LibraryMediaGrid(
 }
 
 @Composable
-private fun DateSectionHeader(label: String, count: Int) {
+private fun DateSectionHeader(
+    label: String,
+    count: Int,
+    selecting: Boolean,
+    allSelected: Boolean,
+    onToggleGroup: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (selecting) Modifier.clickable(onClick = onToggleGroup) else Modifier)
             .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -719,6 +843,15 @@ private fun DateSectionHeader(label: String, count: Int) {
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (selecting) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = if (allSelected) "Deselect" else "Select",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Medium,
+            )
+        }
     }
 }
 
@@ -736,6 +869,7 @@ private fun MediaGridCell(
     onToggleSelect: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     val prog by remember(file.key) { progressFor(file.key) }.collectAsState(initial = null)
     val thumbUri = file.thumbUri ?: file.file?.let { Uri.fromFile(it).toString() }
     val rawOrUnsupported = isRawOrUnsupported(file.displayName)
@@ -746,9 +880,15 @@ private fun MediaGridCell(
             .fillMaxWidth()
             .aspectRatio(1f)
             .background(MaterialTheme.colorScheme.surfaceVariant)
+            .semantics {
+                if (selecting) this.selected = selected
+            }
             .combinedClickable(
                 onClick = { if (selecting) onToggleSelect(file.key) else onTap(flatIndex) },
-                onLongClick = { onLongPress(file.key) },
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongPress(file.key)
+                },
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -899,7 +1039,13 @@ private fun CellUploadBadge(prog: FileProgress, modifier: Modifier = Modifier) {
                 modifier = modifier.size(20.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 1.8.dp, color = Color.White)
+                    CircularProgressIndicator(
+                        modifier = Modifier
+                            .size(12.dp)
+                            .semantics { contentDescription = prog.statusLabel },
+                        strokeWidth = 1.8.dp,
+                        color = Color.White,
+                    )
                 }
             }
         }
@@ -981,8 +1127,9 @@ private fun CompactSourceBar(state: HomeUiState, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -1006,11 +1153,17 @@ private fun CompactSourceBar(state: HomeUiState, onClick: () -> Unit) {
 }
 
 @Composable
-private fun InlineStatusStrip(state: HomeUiState) {
+private fun InlineStatusStrip(state: HomeUiState, showProgressBar: Boolean = true) {
     val scanning = state.isScanning || state.cleanup.progress != null
     if (scanning) {
         Column(Modifier.fillMaxWidth()) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (showProgressBar) {
+                LinearProgressIndicator(
+                    Modifier
+                        .fillMaxWidth()
+                        .semantics { contentDescription = state.cleanup.progress ?: "Scanning media" },
+                )
+            }
             Text(
                 text = state.cleanup.progress ?: "Scanning…",
                 style = MaterialTheme.typography.labelSmall,
@@ -1038,6 +1191,7 @@ private fun SelectionBottomBar(
     canRetry: Boolean,
     canDelete: Boolean,
     canAddToAlbum: Boolean,
+    addNavigationInset: Boolean,
     onUpload: () -> Unit,
     onRetry: () -> Unit,
     onDelete: () -> Unit,
@@ -1045,14 +1199,23 @@ private fun SelectionBottomBar(
 ) {
     Surface(tonalElevation = 3.dp, shadowElevation = 6.dp) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (addNavigationInset) Modifier.navigationBarsPadding() else Modifier)
+                .padding(horizontal = 4.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SelectionActionButton(Icons.Default.CloudUpload, "Upload", enabled = canUpload, onClick = onUpload)
             SelectionActionButton(Icons.Default.Refresh, "Retry", enabled = canRetry, onClick = onRetry)
-            SelectionActionButton(Icons.Default.Delete, "Delete", enabled = canDelete, onClick = onDelete)
-            SelectionActionButton(Icons.Default.PhotoAlbum, "Add to album", enabled = canAddToAlbum, onClick = onAddToAlbum)
+            SelectionActionButton(
+                Icons.Default.Delete,
+                "Delete",
+                enabled = canDelete,
+                contentColor = MaterialTheme.colorScheme.error,
+                onClick = onDelete,
+            )
+            SelectionActionButton(Icons.Default.PhotoAlbum, "Album", enabled = canAddToAlbum, onClick = onAddToAlbum)
         }
     }
 }
@@ -1062,11 +1225,17 @@ private fun SelectionActionButton(
     icon: ImageVector,
     label: String,
     enabled: Boolean,
+    contentColor: Color = Color.Unspecified,
     onClick: () -> Unit,
 ) {
     TextButton(
         onClick = onClick,
         enabled = enabled,
+        colors = if (contentColor != Color.Unspecified) {
+            ButtonDefaults.textButtonColors(contentColor = contentColor)
+        } else {
+            ButtonDefaults.textButtonColors()
+        },
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1218,12 +1387,14 @@ private fun SourcesSheetContent(
         } else {
             SourceSection(
                 state = state,
+                mediaAccess = mediaAccess,
                 enabled = enabled,
                 onPickFolder = onPickFolder,
                 onRescan = onRescan,
                 onRemoveFolder = onRemoveFolder,
                 onPickFiles = onPickFiles,
                 onClear = onClearSources,
+                onAllowMedia = onAllowMedia,
             )
         }
         SettingsSummary(
@@ -1242,45 +1413,34 @@ private fun AccountChip(
     problem: String?,
     onClick: () -> Unit,
 ) {
-    val container = when {
-        problem != null -> MaterialTheme.colorScheme.errorContainer
-        hasAuth -> MaterialTheme.colorScheme.secondaryContainer
-        else -> MaterialTheme.colorScheme.surfaceVariant
-    }
-    val content = when {
-        problem != null -> MaterialTheme.colorScheme.onErrorContainer
-        hasAuth -> MaterialTheme.colorScheme.onSecondaryContainer
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    val label = when {
-        problem != null -> "Re-link"
-        hasAuth -> email?.ifBlank { "Account" } ?: "Account"
+    val desc = when {
+        problem != null -> "Account needs re-link"
+        hasAuth && !email.isNullOrBlank() -> "Account: $email"
+        hasAuth -> "Account"
         else -> "Sign in"
     }
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(50),
-        color = container,
-        contentColor = content,
-        modifier = Modifier.padding(end = 4.dp),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp).widthIn(max = 156.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (problem != null) {
-                Icon(Icons.Default.Error, contentDescription = "Account needs attention", modifier = Modifier.size(16.dp))
-            } else if (hasAuth && !email.isNullOrBlank()) {
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
-                    Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
-                        Text(email.first().uppercase(), style = MaterialTheme.typography.labelSmall)
-                    }
+    IconButton(onClick = onClick) {
+        when {
+            problem != null -> BadgedBox(
+                badge = { Badge(containerColor = MaterialTheme.colorScheme.error) },
+            ) {
+                if (hasAuth && !email.isNullOrBlank()) {
+                    AccountAvatar(email = email, isActive = false, size = 30.dp)
+                } else {
+                    Icon(Icons.Default.AccountCircle, contentDescription = desc, tint = MaterialTheme.colorScheme.error)
                 }
-            } else {
-                Icon(Icons.Default.AccountCircle, contentDescription = "Account", modifier = Modifier.size(18.dp))
             }
-            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            hasAuth && !email.isNullOrBlank() -> {
+                AccountAvatar(
+                    email = email,
+                    isActive = true,
+                    size = 30.dp,
+                    modifier = Modifier.semantics { contentDescription = desc },
+                )
+            }
+            else -> {
+                Icon(Icons.Default.AccountCircle, contentDescription = desc)
+            }
         }
     }
 }
@@ -1322,7 +1482,13 @@ private fun CleanupSection(
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         StatusCard(title = title, subtitle = subtitle, icon = Icons.Default.CleaningServices, status = cardState)
-        if (c.progress != null) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (c.progress != null) {
+            LinearProgressIndicator(
+                Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = c.progress },
+            )
+        }
         FolderList(c.folders, counts = state.djiFiles.groupingBy { it.group }.eachCount(), enabled = enabled && c.progress == null, onRemove = onRemoveFolder)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = onPickFolder, enabled = enabled, modifier = Modifier.weight(1f)) {
@@ -1335,20 +1501,37 @@ private fun CleanupSection(
             }
         }
         c.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        var amountText by rememberSaveable(c.rule.amount) { mutableStateOf(c.rule.amount.toString()) }
+        var amountText by rememberSaveable { mutableStateOf(c.rule.amount.toString()) }
+        LaunchedEffect(c.rule.amount) {
+            if (amountText.isNotEmpty() && amountText.toIntOrNull() != c.rule.amount) {
+                amountText = c.rule.amount.toString()
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Older than", style = MaterialTheme.typography.bodyLarge)
             OutlinedTextField(
                 value = amountText,
                 onValueChange = { v ->
                     val digits = v.filter(Char::isDigit).take(AgeRule.MAX_AMOUNT.toString().length)
-                    amountText = digits
-                    digits.toIntOrNull()?.let { onRule(c.rule.copy(amount = it)) }
+                    val parsed = digits.toIntOrNull()
+                    if (parsed != null) {
+                        val coerced = parsed.coerceIn(1, AgeRule.MAX_AMOUNT)
+                        amountText = coerced.toString()
+                        onRule(c.rule.copy(amount = coerced))
+                    } else {
+                        amountText = digits
+                    }
                 },
                 enabled = enabled,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.width(96.dp),
+                modifier = Modifier
+                    .width(96.dp)
+                    .onFocusChanged { focusState ->
+                        if (!focusState.isFocused && amountText.isEmpty()) {
+                            amountText = c.rule.amount.toString()
+                        }
+                    },
             )
         }
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -1367,14 +1550,40 @@ private fun CleanupSection(
             Switch(checked = c.recursive, onCheckedChange = onRecursive, enabled = enabled)
         }
         if (!mediaAccess) {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-                Row(Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "Allow photo and video access so GPic can read locations. Without it Android hides them, so anything that may have a location is uploaded but kept on the phone (JPEGs without one are still deleted).",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = onAllowMedia) { Text("Allow") }
-                }
+            MediaLocationWarningCard(
+                message = "Allow photo and video access so GPic can read locations. Without it Android hides them, so anything that may have a location is uploaded but kept on the phone (JPEGs without one are still deleted).",
+                onAllowMedia = onAllowMedia,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MediaLocationWarningCard(
+    message: String,
+    onAllowMedia: () -> Unit,
+) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        ),
+    ) {
+        Row(
+            Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = onAllowMedia,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer),
+            ) {
+                Text("Allow")
             }
         }
     }
@@ -1383,12 +1592,14 @@ private fun CleanupSection(
 @Composable
 private fun SourceSection(
     state: HomeUiState,
+    mediaAccess: Boolean,
     enabled: Boolean,
     onPickFolder: () -> Unit,
     onRescan: () -> Unit,
     onRemoveFolder: (Uri) -> Unit,
     onPickFiles: () -> Unit,
     onClear: () -> Unit,
+    onAllowMedia: () -> Unit,
 ) {
     val title = when {
         state.isScanning -> "Scanning…"
@@ -1424,7 +1635,13 @@ private fun SourceSection(
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         StatusCard(title = title, subtitle = subtitle, icon = Icons.Default.PhotoLibrary, status = cardState)
-        if (state.isScanning) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (state.isScanning) {
+            LinearProgressIndicator(
+                Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = "Scanning source folders" },
+            )
+        }
         if (state.djiSource == "folder") {
             FolderList(state.djiFolders, counts = state.djiFiles.groupingBy { it.group }.eachCount(), enabled = enabled && !state.isScanning, onRemove = onRemoveFolder)
         }
@@ -1450,6 +1667,12 @@ private fun SourceSection(
         state.scanNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         if (state.scanError != null) {
             Text("Scan error: ${state.scanError}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+        if (!mediaAccess) {
+            MediaLocationWarningCard(
+                message = "Allow photo and video access so GPic can read original GPS locations. Without it Android strips GPS coordinates from folder reads.",
+                onAllowMedia = onAllowMedia,
+            )
         }
     }
 }

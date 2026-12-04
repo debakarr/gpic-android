@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -130,7 +131,7 @@ fun AccountModalSheet(
     serviceProblem: (String) -> String?,
     onSelectAccount: (String) -> Unit,
     onAddAccount: () -> Unit,
-    onManageAccounts: () -> Unit,
+    onManageAccounts: () -> Unit = onAddAccount,
     onRemoveAccount: (Credential) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -291,30 +292,16 @@ fun AccountModalSheet(
                     }
                 }
 
-                Row(
+                Button(
+                    onClick = {
+                        onDismiss()
+                        if (authProblem != null) onManageAccounts() else onAddAccount()
+                    },
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Button(
-                        onClick = {
-                            onDismiss()
-                            onAddAccount()
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Add account")
-                    }
-                    TextButton(
-                        onClick = {
-                            onDismiss()
-                            onManageAccounts()
-                        },
-                    ) {
-                        Text("Manage accounts")
-                    }
+                    Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (authProblem != null) "Fix or add account" else "Add another account")
                 }
             }
         }
@@ -331,6 +318,7 @@ fun UploadToSection(
     isCamera: Boolean = false,
     cameraStream: Boolean = false,
     deleteAfterUpload: Boolean = false,
+    onFixAccount: (() -> Unit)? = null,
 ) {
     if (credentials.isEmpty()) return
     val resolvedActive = activeEmail?.takeIf { it.isNotBlank() } ?: credentials.first().email
@@ -342,41 +330,58 @@ fun UploadToSection(
         ) {
             Column(modifier = Modifier.padding(vertical = 4.dp)) {
                 credentials.forEach { cred ->
-                    val checked = cred.accountId in selectedIds
-                    val isActive = cred.email.equals(resolvedActive, ignoreCase = true)
                     val problem = remember(cred.authString) { serviceProblem(cred.authString) }
+                    val valid = problem == null
+                    val checked = valid && cred.accountId in selectedIds
+                    val isActive = cred.email.equals(resolvedActive, ignoreCase = true)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onToggle(cred) }
+                            .clickable(enabled = valid) { onToggle(cred) }
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Checkbox(
                             checked = checked,
-                            onCheckedChange = { onToggle(cred) },
+                            onCheckedChange = if (valid) {
+                                { onToggle(cred) }
+                            } else null,
+                            enabled = valid,
                         )
-                        AccountAvatar(email = cred.email, isActive = isActive, size = 28.dp)
+                        AccountAvatar(email = cred.email, isActive = isActive && valid, size = 28.dp)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = cred.email,
                                 style = MaterialTheme.typography.bodyMedium,
+                                color = if (valid) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            if (problem != null) {
-                                Text(
-                                    text = "Needs re-link",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                )
+                            if (!valid) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.errorContainer,
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                    shape = RoundedCornerShape(4.dp),
+                                    modifier = Modifier.padding(top = 2.dp),
+                                ) {
+                                    Text(
+                                        text = "Needs re-link",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    )
+                                }
                             } else if (isActive) {
                                 Text(
                                     text = "Active account",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                            }
+                        }
+                        if (!valid && onFixAccount != null) {
+                            TextButton(onClick = onFixAccount) {
+                                Text("Fix")
                             }
                         }
                     }
@@ -422,18 +427,22 @@ fun UploadConfirmSheet(
     isCamera: Boolean = false,
     cameraStream: Boolean = false,
     deleteAfterUpload: Boolean = false,
+    onFixAccount: (() -> Unit)? = null,
     onConfirm: (targets: List<UploadTarget>, deleteAfter: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val activeCred = remember(credentials, activeEmail) {
-        credentials.firstOrNull { it.email.equals(activeEmail, ignoreCase = true) } ?: credentials.firstOrNull()
+    val validCredentials = remember(credentials) {
+        credentials.filter { serviceProblem(it.authString) == null }
     }
-    var selectedIds by remember(credentials, activeCred?.accountId) {
+    val activeCred = remember(validCredentials, activeEmail) {
+        validCredentials.firstOrNull { it.email.equals(activeEmail, ignoreCase = true) } ?: validCredentials.firstOrNull()
+    }
+    var selectedIds by remember(validCredentials, activeCred?.accountId) {
         mutableStateOf(setOfNotNull(activeCred?.accountId))
     }
     var deleteAfter by remember(deleteAfterUpload) { mutableStateOf(deleteAfterUpload) }
-    val selectedTargets = remember(credentials, selectedIds) {
-        credentials.filter { it.accountId in selectedIds }.map { UploadTarget(it) }
+    val selectedTargets = remember(validCredentials, selectedIds) {
+        validCredentials.filter { it.accountId in selectedIds }.map { UploadTarget(it) }
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -476,12 +485,15 @@ fun UploadConfirmSheet(
                 activeEmail = activeEmail,
                 selectedIds = selectedIds,
                 onToggle = { cred ->
-                    selectedIds = if (cred.accountId in selectedIds) selectedIds - cred.accountId else selectedIds + cred.accountId
+                    if (serviceProblem(cred.authString) == null) {
+                        selectedIds = if (cred.accountId in selectedIds) selectedIds - cred.accountId else selectedIds + cred.accountId
+                    }
                 },
                 serviceProblem = serviceProblem,
                 isCamera = isCamera,
                 cameraStream = cameraStream,
                 deleteAfterUpload = deleteAfter,
+                onFixAccount = onFixAccount,
             )
 
             Card(
@@ -655,4 +667,53 @@ fun DeleteAfterUploadConfirmDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         },
     )
+}
+
+/** Callout banner surfaced when files are loaded without a valid Google Photos account. */
+@Composable
+fun AuthRequiredBanner(
+    hasAuth: Boolean,
+    authProblem: String?,
+    fileCount: Int,
+    onFixAuth: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (hasAuth && authProblem == null) return
+    val message = when {
+        !hasAuth -> "Sign in to Google Photos to upload ${if (fileCount == 1) "1 file" else "$fileCount files"}."
+        else -> "Account needs re-link: $authProblem"
+    }
+    val actionLabel = if (!hasAuth) "Sign in" else "Re-link"
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        ),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                Icons.Default.Warning,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = onFixAuth,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer),
+            ) {
+                Text(actionLabel)
+            }
+        }
+    }
 }

@@ -19,6 +19,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -29,10 +31,15 @@ import com.gpic.android.data.progress.UploadFileItem
 import com.gpic.android.data.progress.UploadRunPhase
 import com.gpic.android.data.progress.UploadStatus
 import com.gpic.android.data.progress.UploadUiState
+import com.gpic.android.data.progress.computeDisplayProgress
+import com.gpic.android.data.progress.formatCopiedErrorsMessage
 import com.gpic.android.data.progress.formatEtaShort
+import com.gpic.android.data.progress.pinnedBarActionText
+import com.gpic.android.data.progress.usesErrorContrast
 import com.gpic.android.ui.screens.home.CountChip
 import com.gpic.android.ui.screens.home.FileThumb
 import com.gpic.android.ui.screens.home.ListFilter
+import com.gpic.android.ui.screens.home.ListFilterRow
 import com.gpic.android.ui.screens.home.formatDate
 import com.gpic.android.util.formatSize
 
@@ -43,15 +50,17 @@ import com.gpic.android.util.formatSize
 @Composable
 fun PinnedUploadStatusBar(
     state: UploadUiState,
+    canRetry: Boolean = true,
     onOpenSheet: () -> Unit,
     onRetry: () -> Unit,
+    onFixAccount: () -> Unit = {},
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (!state.showBar) return
 
     val active = state.phase.isActive
-    val hasFailures = state.failed > 0
+    val hasFailures = usesErrorContrast(state.phase, state.failed)
     val containerColor = when {
         active -> MaterialTheme.colorScheme.surfaceContainerHigh
         hasFailures -> MaterialTheme.colorScheme.errorContainer
@@ -61,6 +70,11 @@ fun PinnedUploadStatusBar(
         active -> MaterialTheme.colorScheme.onSurface
         hasFailures -> MaterialTheme.colorScheme.onErrorContainer
         else -> MaterialTheme.colorScheme.onSecondaryContainer
+    }
+    val actionColors = if (hasFailures) {
+        ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer)
+    } else {
+        ButtonDefaults.textButtonColors()
     }
 
     Surface(
@@ -82,7 +96,9 @@ fun PinnedUploadStatusBar(
                 ) {
                     if (state.phase == UploadRunPhase.PREPARING || state.phase == UploadRunPhase.CANCELLING) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier
+                                .size(16.dp)
+                                .semantics { contentDescription = state.barSummary() },
                             strokeWidth = 2.dp,
                         )
                     } else {
@@ -108,7 +124,10 @@ fun PinnedUploadStatusBar(
                 }
                 if (state.phase == UploadRunPhase.PREPARING || state.totalBytes <= 0L) {
                     LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth().height(3.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .semantics { contentDescription = state.barSummary() },
                     )
                 } else {
                     LinearProgressIndicator(
@@ -117,12 +136,13 @@ fun PinnedUploadStatusBar(
                     )
                 }
             } else {
+                val secondaryAction = pinnedBarActionText(state.retryableCount, canRetry)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                        .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Icon(
                         if (hasFailures) Icons.Default.Error else Icons.Default.CheckCircle,
@@ -139,25 +159,28 @@ fun PinnedUploadStatusBar(
                     )
                     TextButton(
                         onClick = onOpenSheet,
+                        colors = actionColors,
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                     ) {
                         Text("Review")
                     }
-                    if (state.retryableCount > 0) {
+                    if (secondaryAction != null) {
                         TextButton(
-                            onClick = onRetry,
+                            onClick = if (canRetry) onRetry else onFixAccount,
+                            colors = actionColors,
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                         ) {
-                            Text("Retry")
+                            Text(secondaryAction)
                         }
                     }
                     IconButton(
                         onClick = onDismiss,
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Icon(
                             Icons.Default.Close,
                             contentDescription = "Dismiss upload summary",
+                            tint = contentColor,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -165,6 +188,38 @@ fun PinnedUploadStatusBar(
             }
         }
     }
+}
+
+@Composable
+internal fun CancelUploadConfirmDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Default.Stop, contentDescription = null) },
+        title = { Text("Cancel upload?") },
+        text = {
+            Text(
+                "Current file transfers will stop. Files already backed up stay in Google Photos, " +
+                    "and resumable upload tokens are preserved so partial transfers can resume on retry.",
+            )
+        },
+        confirmButton = {
+            Button(
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
+                onClick = onConfirm,
+            ) {
+                Text("Cancel upload")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Keep running") }
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -176,6 +231,7 @@ fun UploadProgressSheet(
     onFetchCameraThumb: suspend (DjiFile) -> ByteArray?,
     onCancel: () -> Unit,
     onRetryFailed: () -> Unit,
+    onFixAccount: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -183,6 +239,17 @@ fun UploadProgressSheet(
     var listFilter by rememberSaveable { mutableStateOf(ListFilter.ALL) }
     val expandedGroups = remember { mutableStateMapOf<String, Boolean>() }
     val listState = rememberLazyListState()
+    var confirmCancel by remember { mutableStateOf(false) }
+
+    if (confirmCancel) {
+        CancelUploadConfirmDialog(
+            onConfirm = {
+                confirmCancel = false
+                onCancel()
+            },
+            onDismiss = { confirmCancel = false },
+        )
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -229,7 +296,7 @@ fun UploadProgressSheet(
             ) {
                 if (state.phase.isActive) {
                     OutlinedButton(
-                        onClick = onCancel,
+                        onClick = { confirmCancel = true },
                         enabled = state.phase != UploadRunPhase.CANCELLING,
                         modifier = Modifier.weight(1f),
                     ) {
@@ -245,6 +312,18 @@ fun UploadProgressSheet(
                         Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Retry failed (${state.retryableCount})")
+                    }
+                } else if (state.retryableCount > 0 && onFixAccount != null) {
+                    Button(
+                        onClick = {
+                            onDismiss()
+                            onFixAccount()
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Fix account")
                     }
                 }
                 if (state.errorGroups.isNotEmpty()) {
@@ -302,15 +381,11 @@ fun UploadProgressSheet(
                                 text = "Files (${state.items.size})",
                                 style = MaterialTheme.typography.titleSmall,
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ListFilter.entries.forEach { f ->
-                                    FilterChip(
-                                        selected = listFilter == f,
-                                        onClick = { listFilter = f },
-                                        label = { Text("${f.label} ${filterCounts[f] ?: 0}") },
-                                    )
-                                }
-                            }
+                            ListFilterRow(
+                                selected = listFilter,
+                                counts = filterCounts,
+                                onSelect = { listFilter = it },
+                            )
                         }
                     }
                     items(
@@ -333,6 +408,7 @@ fun UploadProgressSheet(
 
 @Composable
 internal fun OverallProgressHeader(state: UploadUiState, modifier: Modifier = Modifier) {
+    val (displayPercent, displayFraction) = computeDisplayProgress(state)
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -344,16 +420,20 @@ internal fun OverallProgressHeader(state: UploadUiState, modifier: Modifier = Mo
                 modifier = Modifier.weight(1f),
             )
             Text(
-                text = if (state.phase.isFinished) "100%" else "${state.percent}%",
+                text = "$displayPercent%",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
         }
         if (state.phase == UploadRunPhase.PREPARING || (state.phase.isActive && state.totalBytes <= 0L)) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = phaseHeading(state) },
+            )
         } else {
             LinearProgressIndicator(
-                progress = { if (state.phase.isActive) state.fraction else 1f },
+                progress = { displayFraction },
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -514,12 +594,12 @@ internal fun ErrorGroupCard(
                                     )
                                     Toast.makeText(context, "Error copied", Toast.LENGTH_SHORT).show()
                                 },
-                                modifier = Modifier.size(32.dp),
+                                modifier = Modifier.size(48.dp),
                             ) {
                                 Icon(
                                     Icons.Default.ContentCopy,
                                     contentDescription = "Copy error",
-                                    modifier = Modifier.size(16.dp),
+                                    modifier = Modifier.size(18.dp),
                                 )
                             }
                         }
@@ -594,7 +674,12 @@ internal fun TargetResultsSummaryCard(
                         }
                     }
                     when {
-                        t.isRunning -> CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        t.isRunning -> CircularProgressIndicator(
+                            modifier = Modifier
+                                .size(16.dp)
+                                .semantics { contentDescription = "Uploading to ${t.email}" },
+                            strokeWidth = 2.dp,
+                        )
                         t.isPending -> Icon(
                             Icons.Default.HourglassTop,
                             contentDescription = "Pending",
@@ -634,6 +719,7 @@ internal fun UploadSheetFileRow(
     item: UploadFileItem,
     onFetchCameraThumb: (suspend () -> ByteArray?)?,
 ) {
+    val context = LocalContext.current
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -682,6 +768,27 @@ internal fun UploadSheetFileRow(
                         },
                     )
                 }
+                if (item.status == UploadStatus.ERROR) {
+                    IconButton(
+                        onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            val acct = item.accountEmail?.let { "[$it] " }.orEmpty()
+                            cm.setPrimaryClip(
+                                ClipData.newPlainText(
+                                    "gpic-error",
+                                    "FAIL $acct${item.file.displayName} [${item.status}] ${item.rawMessage} (err=${item.error})",
+                                ),
+                            )
+                            Toast.makeText(context, "Error copied", Toast.LENGTH_SHORT).show()
+                        },
+                    ) {
+                        Icon(
+                            Icons.Default.ContentCopy,
+                            contentDescription = "Copy error",
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
             }
             if (item.isActive) {
                 Spacer(Modifier.height(6.dp))
@@ -715,5 +822,5 @@ internal fun targetAccountSubtitle(state: UploadUiState): String? = when {
 internal fun copyErrorsToClipboard(context: Context, state: UploadUiState) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     cm.setPrimaryClip(ClipData.newPlainText("gpic-errors", state.formatErrorsForClipboard()))
-    Toast.makeText(context, "Copied ${state.failed} errors", Toast.LENGTH_LONG).show()
+    Toast.makeText(context, formatCopiedErrorsMessage(state.failed), Toast.LENGTH_LONG).show()
 }

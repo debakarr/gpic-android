@@ -135,6 +135,27 @@ internal enum class ListFilter(val label: String) {
 }
 
 @Composable
+internal fun ListFilterRow(
+    selected: ListFilter,
+    counts: Map<ListFilter, Int>,
+    onSelect: (ListFilter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ListFilter.entries.forEach { f ->
+            FilterChip(
+                selected = selected == f,
+                onClick = { onSelect(f) },
+                label = { Text("${f.label} ${counts[f] ?: 0}") },
+            )
+        }
+    }
+}
+
+@Composable
 internal fun TypeFilterRow(
     files: List<DjiFile>,
     typeFilter: Set<MediaKind>,
@@ -253,7 +274,7 @@ internal fun FileRow(
                     IconButton(onClick = {
                         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         cm.setPrimaryClip(ClipData.newPlainText("gpic-error", "FAIL ${file.displayName} [${prog.status}] ${prog.message} (err=${prog.error})"))
-                        Toast.makeText(ctx, "Error copied — paste it here", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, "Error copied", Toast.LENGTH_SHORT).show()
                     }) {
                         Icon(Icons.Default.ContentCopy, contentDescription = "Copy error")
                     }

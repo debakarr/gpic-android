@@ -1,17 +1,24 @@
 package com.gpic.android.ui.screens.camera
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.BluetoothSearching
 import androidx.compose.material.icons.filled.*
@@ -20,15 +27,23 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.gpic.android.camera.CameraState
 import com.gpic.android.camera.FoundCamera
+import com.gpic.android.data.dji.DjiFile
+import com.gpic.android.data.progress.UploadStatus
 import com.gpic.android.data.upload.UploadTarget
 import com.gpic.android.data.upload.UriSource
+import com.gpic.android.ui.components.AuthRequiredBanner
 import com.gpic.android.ui.components.DeleteAfterUploadConfirmDialog
 import com.gpic.android.ui.components.StatusCard
 import com.gpic.android.ui.components.StatusCardState
@@ -38,8 +53,11 @@ import com.gpic.android.ui.screens.home.FolderList
 import com.gpic.android.ui.screens.home.HomeUiState
 import com.gpic.android.ui.screens.home.HomeViewModel
 import com.gpic.android.ui.screens.home.ListFilter
+import com.gpic.android.ui.screens.home.ListFilterRow
 import com.gpic.android.ui.screens.home.ScrollToTopFab
+import com.gpic.android.ui.screens.home.Source
 import com.gpic.android.ui.screens.home.TypeFilterRow
+import com.gpic.android.ui.screens.home.mediaPermissions
 import com.gpic.android.ui.screens.home.plural
 import com.gpic.android.ui.screens.home.rememberStartUpload
 import com.gpic.android.util.formatSize
@@ -50,19 +68,43 @@ import kotlinx.coroutines.launch
 fun CameraScreen(
     vm: HomeViewModel,
     onOpenLibrary: () -> Unit,
+    onNavigateAuth: () -> Unit = {},
     contentWindowInsets: WindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal),
 ) {
     val state by vm.state.collectAsState()
     val context = LocalContext.current
     val busy = state.uploadRunning
-
-    LifecycleResumeEffect(Unit) {
-        vm.refreshUsb()
-        onPauseOrDispose {}
-    }
+    val prefs = remember { context.getSharedPreferences("gpic_prefs", Context.MODE_PRIVATE) }
 
     val cameraFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
-        if (uri != null) vm.addDjiFolder(uri)
+        if (uri != null) {
+            vm.selectSource(Source.DEVICE, restore = false)
+            vm.addDjiFolder(uri)
+        }
+    }
+
+    val mediaPerms = remember { mediaPermissions() }
+    fun mediaGranted() = mediaPerms.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
+    var pendingFolderPick by rememberSaveable { mutableStateOf(false) }
+    val mediaPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (pendingFolderPick) {
+            pendingFolderPick = false
+            cameraFolderPicker.launch(null)
+        }
+    }
+    fun mediaPromptBlocked(): Boolean {
+        val activity = context as? Activity ?: return false
+        return prefs.getBoolean("media_perm_asked", false) &&
+            mediaPerms.none { activity.shouldShowRequestPermissionRationale(it) }
+    }
+    fun pickUsbFolder() {
+        if (mediaGranted() || mediaPromptBlocked()) {
+            cameraFolderPicker.launch(null)
+        } else {
+            pendingFolderPick = true
+            prefs.edit().putBoolean("media_perm_asked", true).apply()
+            mediaPermLauncher.launch(mediaPerms)
+        }
     }
 
     val cameraPerms = remember {
@@ -78,26 +120,70 @@ fun CameraScreen(
             }
         }.toTypedArray()
     }
+    fun cameraPermsGranted() = cameraPerms.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
+    fun cameraPromptBlocked(): Boolean {
+        val activity = context as? Activity ?: return false
+        return prefs.getBoolean("camera_perm_asked", false) &&
+            !cameraPermsGranted() &&
+            cameraPerms.none { activity.shouldShowRequestPermissionRationale(it) }
+    }
+
     var permDenied by remember { mutableStateOf(false) }
+    var permBlocked by remember { mutableStateOf(cameraPromptBlocked()) }
+
+    LifecycleResumeEffect(Unit) {
+        vm.refreshUsb()
+        if (cameraPermsGranted()) {
+            permDenied = false
+            permBlocked = false
+        } else {
+            permBlocked = cameraPromptBlocked()
+        }
+        onPauseOrDispose {}
+    }
+
     val cameraPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
-        permDenied = res.values.any { !it }
-        if (!permDenied) vm.cameraLink?.startScan()
+        val anyDenied = res.values.any { !it }
+        permDenied = anyDenied
+        permBlocked = anyDenied && cameraPromptBlocked()
+        if (!anyDenied) vm.cameraLink?.startScan()
     }
     val startCameraScan: () -> Unit = {
-        if (cameraPerms.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) {
+        if (cameraPermsGranted()) {
+            permDenied = false
+            permBlocked = false
             vm.cameraLink?.startScan()
+        } else if (cameraPromptBlocked()) {
+            permDenied = true
+            permBlocked = true
         } else {
+            prefs.edit().putBoolean("camera_perm_asked", true).apply()
             cameraPermLauncher.launch(cameraPerms)
+        }
+    }
+    val openAppSettings: () -> Unit = {
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+            )
+            val permName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "Nearby devices" else "Location"
+            Toast.makeText(context, "Permissions → $permName → Allow", Toast.LENGTH_LONG).show()
         }
     }
 
     var showCameraUploadConfirm by rememberSaveable { mutableStateOf(false) }
     var confirmCameraDeleteRun by remember { mutableStateOf(false) }
+    var pendingUploadFiles by remember { mutableStateOf<List<DjiFile>>(emptyList()) }
     var pendingTargets by remember { mutableStateOf<List<UploadTarget>?>(null) }
     var pendingDeleteAfter by remember { mutableStateOf(false) }
     val startCameraUpload = rememberStartUpload {
-        vm.startCameraUpload(targets = pendingTargets, deleteAfterOverride = pendingDeleteAfter)
+        vm.startCameraUpload(
+            only = pendingUploadFiles.takeIf { it.isNotEmpty() },
+            targets = pendingTargets,
+            deleteAfterOverride = pendingDeleteAfter,
+        )
         pendingTargets = null
+        pendingUploadFiles = emptyList()
     }
     var confirmClearStaged by remember { mutableStateOf(false) }
 
@@ -106,6 +192,22 @@ fun CameraScreen(
     val scrolledDown by remember { derivedStateOf { listState.firstVisibleItemIndex > 2 } }
     val toTop: () -> Unit = { scope.launch { listState.animateScrollToItem(0) } }
     var listFilter by rememberSaveable { mutableStateOf(ListFilter.ALL) }
+
+    val ran = state.cameraRan && state.progressMap.isNotEmpty()
+    val settledStatuses = remember { setOf(UploadStatus.COMPLETED, UploadStatus.SKIPPED, UploadStatus.REJECTED) }
+    val retryableStatuses = remember { setOf(UploadStatus.ERROR, UploadStatus.CANCELLED) }
+    val retryableFiles = remember(ran, state.cameraFilteredFiles, state.progressMap) {
+        if (!ran) emptyList()
+        else state.cameraFilteredFiles.filter { state.progressMap[it.key]?.status in retryableStatuses }
+    }
+    val unUploadedFiles = remember(ran, state.cameraFilteredFiles, state.progressMap) {
+        if (!ran) state.cameraFilteredFiles
+        else state.cameraFilteredFiles.filter {
+            val st = state.progressMap[it.key]?.status
+            st == null || (st !in settledStatuses && st !in retryableStatuses)
+        }
+    }
+    val unUploadedBytes = remember(unUploadedFiles) { unUploadedFiles.sumOf { it.sizeBytes } }
 
     Scaffold(
         contentWindowInsets = contentWindowInsets,
@@ -116,20 +218,21 @@ fun CameraScreen(
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 ScrollToTopFab(visible = scrolledDown, onClick = toTop)
                 val ready = state.cameraFilteredFiles.isNotEmpty() && !busy && state.hasAuth && state.authProblem == null
-                val ran = state.cameraRan && state.progressMap.isNotEmpty()
-                val retryable = if (ran) state.cameraFilteredFiles.count { ListFilter.FAILED.matches(state.progressMap[it.key]?.status) } else 0
-                if (ready && ran && retryable > 0) {
+                if (ready && retryableFiles.isNotEmpty()) {
                     ExtendedFloatingActionButton(
                         onClick = { vm.retryFailed() },
                         icon = { Icon(Icons.Default.Refresh, null) },
-                        text = { Text("Retry ${plural(retryable, "file")}") },
+                        text = { Text("Retry ${plural(retryableFiles.size, "file")}") },
                     )
                 }
-                if (ready && !ran) {
+                if (ready && unUploadedFiles.isNotEmpty()) {
                     ExtendedFloatingActionButton(
-                        onClick = { showCameraUploadConfirm = true },
+                        onClick = {
+                            pendingUploadFiles = unUploadedFiles
+                            showCameraUploadConfirm = true
+                        },
                         icon = { Icon(Icons.Default.CloudUpload, null) },
-                        text = { Text("Upload ${state.cameraFilteredFiles.size} · ${formatSize(state.cameraFilesBytes)}") },
+                        text = { Text("Upload ${unUploadedFiles.size} · ${formatSize(unUploadedBytes)}") },
                     )
                 }
             }
@@ -152,8 +255,10 @@ fun CameraScreen(
                 } else {
                     CameraConnectionSection(
                         state = state,
-                        permDenied = permDenied,
+                        permDenied = permDenied || permBlocked,
+                        permBlocked = permBlocked,
                         onScan = startCameraScan,
+                        onOpenSettings = openAppSettings,
                         onConnect = { vm.cameraLink?.connect(it) },
                         onDisconnect = vm::disconnectCamera,
                     )
@@ -183,13 +288,23 @@ fun CameraScreen(
                 UsbCameraFolderCard(
                     state = state,
                     enabled = !busy && !state.isScanning,
-                    onPickFolder = { cameraFolderPicker.launch(null) },
+                    onPickFolder = ::pickUsbFolder,
                     onRemoveFolder = vm::removeDjiFolder,
                     onOpenLibrary = onOpenLibrary,
                 )
             }
 
             if (state.cameraFiles.isNotEmpty()) {
+                if (!state.hasAuth || state.authProblem != null) {
+                    item(key = "auth-banner") {
+                        AuthRequiredBanner(
+                            hasAuth = state.hasAuth,
+                            authProblem = state.authProblem,
+                            fileCount = state.cameraFilteredFiles.size.takeIf { it > 0 } ?: state.cameraFiles.size,
+                            onFixAuth = onNavigateAuth,
+                        )
+                    }
+                }
                 item(key = "camera-storage") {
                     CameraStorageCard(state)
                 }
@@ -199,23 +314,22 @@ fun CameraScreen(
                         typeFilter = state.typeFilter,
                         enabled = !busy,
                         onToggle = vm::toggleType,
+                        showAllChip = true,
+                        onSelectAll = vm::selectAllTypes,
                     )
                 }
-                val ran = state.cameraRan && state.progressMap.isNotEmpty()
                 val counts = ListFilter.entries.associateWith { f -> state.cameraFilteredFiles.count { f.matches(state.progressMap[it.key]?.status) } }
                 val filter = if (ran) listFilter else ListFilter.ALL
                 item(key = "camera-files-header") {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         val of = if (state.cameraFilteredFiles.size != state.cameraFiles.size) " of ${state.cameraFiles.size}" else ""
                         Text("Camera files (${state.cameraFilteredFiles.size}$of)", style = MaterialTheme.typography.titleSmall)
-                        if (ran) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ListFilter.entries.forEach { f ->
-                                FilterChip(
-                                    selected = filter == f,
-                                    onClick = { listFilter = f },
-                                    label = { Text("${f.label} ${counts[f]}") },
-                                )
-                            }
+                        if (ran) {
+                            ListFilterRow(
+                                selected = listFilter,
+                                counts = counts,
+                                onSelect = { listFilter = it },
+                            )
                         }
                     }
                 }
@@ -238,17 +352,24 @@ fun CameraScreen(
 
     if (showCameraUploadConfirm && state.config.credentials.isNotEmpty()) {
         val camTitle = (state.camera as? CameraState.Ready)?.camera?.name ?: "Camera"
+        val filesToConfirm = pendingUploadFiles.ifEmpty { unUploadedFiles.ifEmpty { state.cameraFilteredFiles } }
+        val bytesToConfirm = filesToConfirm.sumOf { it.sizeBytes }
         UploadConfirmSheet(
-            title = "Upload ${plural(state.cameraFilteredFiles.size, "file")}",
-            subtitle = "${formatSize(state.cameraFilesBytes)} · $camTitle",
+            title = "Upload ${plural(filesToConfirm.size, "file")}",
+            subtitle = "${formatSize(bytesToConfirm)} · $camTitle",
             credentials = state.config.credentials,
             activeEmail = state.authEmail,
             serviceProblem = vm::serviceProblem,
             isCamera = true,
             cameraStream = state.config.cameraStream,
             deleteAfterUpload = state.config.deleteAfterUpload,
+            onFixAccount = {
+                showCameraUploadConfirm = false
+                onNavigateAuth()
+            },
             onConfirm = { targets, deleteAfter ->
                 showCameraUploadConfirm = false
+                pendingUploadFiles = filesToConfirm
                 pendingTargets = targets
                 pendingDeleteAfter = deleteAfter
                 if (deleteAfter) {
@@ -266,8 +387,9 @@ fun CameraScreen(
         val extraNote = if (ready != null && !ready.hasInternet) {
             "No internet while on the camera's WiFi: if the phone has to leave camera WiFi to upload, camera originals will be kept."
         } else null
+        val filesForDelete = pendingUploadFiles.ifEmpty { state.cameraFilteredFiles }
         DeleteAfterUploadConfirmDialog(
-            files = state.cameraFilteredFiles,
+            files = filesForDelete,
             targetCount = pendingTargets?.size ?: 1,
             sourceLabel = "camera",
             extraNote = extraNote,
@@ -278,6 +400,7 @@ fun CameraScreen(
             onDismiss = {
                 confirmCameraDeleteRun = false
                 pendingTargets = null
+                pendingUploadFiles = emptyList()
             },
         )
     }
@@ -306,7 +429,9 @@ fun CameraScreen(
 private fun CameraConnectionSection(
     state: HomeUiState,
     permDenied: Boolean,
+    permBlocked: Boolean,
     onScan: () -> Unit,
+    onOpenSettings: () -> Unit,
     onConnect: (FoundCamera) -> Unit,
     onDisconnect: () -> Unit,
 ) {
@@ -331,15 +456,30 @@ private fun CameraConnectionSection(
                     icon = Icons.AutoMirrored.Filled.BluetoothSearching,
                     status = StatusCardState.NEUTRAL,
                 )
-                if (cs.active) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (cs.active) {
+                    LinearProgressIndicator(
+                        Modifier
+                            .fillMaxWidth()
+                            .semantics { contentDescription = "Scanning for cameras" },
+                    )
+                }
                 cs.found.forEach { cam ->
+                    val signalLabel = when {
+                        cam.rssi >= -65 -> "Strong"
+                        cam.rssi >= -80 -> "Fair"
+                        else -> "Weak"
+                    }
                     OutlinedCard(Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Videocam, null)
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(cam.name, style = MaterialTheme.typography.bodyLarge)
-                                Text("${cam.model.name} • signal ${cam.rssi} dBm", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    "${cam.model.name} • $signalLabel (${cam.rssi} dBm)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                             FilledTonalButton(onClick = { onConnect(cam) }, enabled = !busy) { Text("Connect") }
                         }
@@ -348,20 +488,28 @@ private fun CameraConnectionSection(
                 if (!cs.active) OutlinedButton(onClick = onScan, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Scan again") }
             }
             is CameraState.Connecting -> {
+                CameraConnectionStepper(cs)
                 StatusCard(title = cs.camera.name, subtitle = cs.step, icon = Icons.Default.Sync, status = StatusCardState.WARN)
                 LinearProgressIndicator(progress = { cs.progress }, modifier = Modifier.fillMaxWidth())
                 TextButton(onClick = onDisconnect, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
             }
             is CameraState.AwaitingApproval -> {
+                CameraConnectionStepper(cs)
                 StatusCard(
                     title = "Approve on the camera",
                     subtitle = "${cs.camera.name} is asking to pair. Tap the check mark on the camera's screen.",
                     icon = Icons.Default.TouchApp,
                     status = StatusCardState.WARN,
                 )
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { contentDescription = "Waiting for pairing approval on camera" },
+                )
                 TextButton(onClick = onDisconnect, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
             }
             is CameraState.Ready -> {
+                CameraConnectionStepper(cs)
                 val mode = if (state.config.cameraStream) "Streams straight to Google Photos" else "Downloads to the phone, then uploads"
                 StatusCard(
                     title = "${cs.camera.name} • ${plural(state.cameraFilteredFiles.size, "file")}",
@@ -395,9 +543,108 @@ private fun CameraConnectionSection(
             }
         }
         if (permDenied) {
-            Text("GPic needs Nearby devices permission to find and pair with the camera.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            val permMessage = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                "GPic needs Nearby devices permission to find and pair with the camera."
+            } else {
+                "GPic needs Location permission to scan for the camera over Bluetooth."
+            }
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = permMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = if (permBlocked) onOpenSettings else onScan,
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer),
+                    ) {
+                        Text(if (permBlocked) "Open Settings" else "Allow")
+                    }
+                }
+            }
         }
         if (!busy) state.notice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+@Composable
+private fun CameraConnectionStepper(cameraState: CameraState) {
+    val activeStep = when (cameraState) {
+        is CameraState.Connecting -> if (cameraState.progress < 0.25f) 0 else 2
+        is CameraState.AwaitingApproval -> 1
+        is CameraState.Ready -> 3
+        else -> return
+    }
+    val steps = listOf("Bluetooth", "Approve", "WiFi", "Ready")
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        steps.forEachIndexed { idx, label ->
+            val done = idx < activeStep || (cameraState is CameraState.Ready && idx == activeStep)
+            val current = idx == activeStep && cameraState !is CameraState.Ready
+            val dotColor = when {
+                done -> MaterialTheme.colorScheme.primary
+                current -> MaterialTheme.colorScheme.tertiary
+                else -> MaterialTheme.colorScheme.surfaceVariant
+            }
+            val textColor = when {
+                done -> MaterialTheme.colorScheme.primary
+                current -> MaterialTheme.colorScheme.onSurface
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(dotColor),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (done) {
+                        Icon(
+                            Icons.Default.Check,
+                            contentDescription = "$label complete",
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(12.dp),
+                        )
+                    } else {
+                        Text(
+                            text = "${idx + 1}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (current) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (current || done) FontWeight.SemiBold else FontWeight.Normal,
+                    color = textColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (idx < steps.lastIndex) {
+                HorizontalDivider(
+                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp).padding(bottom = 14.dp),
+                    color = if (idx < activeStep) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                )
+            }
+        }
     }
 }
 
@@ -506,7 +753,7 @@ private fun UsbCameraFolderCard(
                     Spacer(Modifier.width(6.dp))
                     Text(if (mtpFolders.isEmpty()) "Choose camera folder" else "Add camera folder")
                 }
-                if (state.djiFiles.isNotEmpty() && state.djiSource == "folder") {
+                if (mtpFolders.isNotEmpty() && state.source == Source.DEVICE && state.djiFiles.isNotEmpty() && state.djiSource == "folder") {
                     FilledTonalButton(onClick = onOpenLibrary) { Text("View in Library") }
                 }
             }

@@ -32,10 +32,10 @@ data class FileProgress(
     val resumedPercentage: Float
         get() = if (totalBytes == 0L) 0f else (resumeOffset.toFloat() / totalBytes.toFloat()) * 100f
 
-    /** Bytes to count toward batch progress: finished files (incl. skipped/failed) count in full. */
+    /** Bytes to count toward batch progress: finished files (incl. skipped/failed) count in full; cancelled counts only transferred bytes. */
     val settledBytes: Long
         get() = when (status) {
-            UploadStatus.COMPLETED, UploadStatus.SKIPPED, UploadStatus.ERROR, UploadStatus.CANCELLED, UploadStatus.REJECTED -> totalBytes
+            UploadStatus.COMPLETED, UploadStatus.SKIPPED, UploadStatus.ERROR, UploadStatus.REJECTED -> totalBytes
             else -> bytesUploaded.coerceAtMost(totalBytes)
         }
 

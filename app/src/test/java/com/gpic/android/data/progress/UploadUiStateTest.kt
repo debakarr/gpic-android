@@ -304,4 +304,112 @@ class UploadUiStateTest {
         assertTrue(restarted.showBar)
         assertFalse(restarted.dismissed)
     }
+
+    @Test
+    fun cancelledProgressExcludesCancelledFromSettledBytesAndNeverReports100Percent() {
+        val f1 = dji("done.jpg", 500L)
+        val f2 = dji("canc0.jpg", 500L)
+        val f3 = dji("canc25.mp4", 1_000L)
+
+        val (_, fp2) = fp(f2, UploadStatus.CANCELLED, uploaded = 0L)
+        val (_, fp3) = fp(f3, UploadStatus.CANCELLED, uploaded = 250L)
+        assertEquals(0L, fp2.settledBytes)
+        assertEquals(250L, fp3.settledBytes)
+
+        val state = buildUploadUiState(
+            runFiles = listOf(f1, f2, f3),
+            progressMap = mapOf(
+                fp(f1, UploadStatus.COMPLETED, uploaded = 500L),
+                f2.key to fp2,
+                f3.key to fp3,
+            ),
+            totalFiles = 3,
+            totalBytes = 2_000L,
+            uploadRunning = false,
+            cancelling = false,
+            wasCancelled = true,
+            notice = null,
+            prevMonotonicBytes = 0L,
+            speedEstimator = SpeedEstimator(),
+            nowMs = 5_000L,
+        )
+
+        assertEquals(UploadRunPhase.COMPLETE, state.phase)
+        assertEquals(1, state.doneCount)
+        assertEquals(2, state.cancelled)
+        assertEquals(750L, state.processedBytes)
+        assertEquals(37, state.percent)
+        assertEquals(0.375f, state.fraction, 0.001f)
+        val (displayPercent, displayFraction) = computeDisplayProgress(state)
+        assertEquals(37, displayPercent)
+        assertEquals(0.375f, displayFraction, 0.001f)
+        assertEquals(37, state.notificationSummary().progress)
+    }
+
+    @Test
+    fun zeroByteCancelledOrFailedRunDoesNotReport100Percent() {
+        val f1 = dji("a.jpg", 0L)
+        val f2 = dji("b.jpg", 0L)
+
+        val cancelledState = buildUploadUiState(
+            runFiles = listOf(f1, f2),
+            progressMap = mapOf(
+                fp(f1, UploadStatus.COMPLETED, uploaded = 0L),
+                fp(f2, UploadStatus.CANCELLED, uploaded = 0L),
+            ),
+            totalFiles = 2,
+            totalBytes = 0L,
+            uploadRunning = false,
+            cancelling = false,
+            wasCancelled = true,
+            notice = null,
+            prevMonotonicBytes = 0L,
+            speedEstimator = SpeedEstimator(),
+            nowMs = 1_000L,
+        )
+        assertEquals(50, cancelledState.percent)
+        assertEquals(50 to 0.5f, computeDisplayProgress(cancelledState))
+
+        val failedState = buildUploadUiState(
+            runFiles = listOf(f1, f2),
+            progressMap = mapOf(
+                fp(f1, UploadStatus.COMPLETED, uploaded = 0L),
+                fp(f2, UploadStatus.ERROR, error = "HTTP 500"),
+            ),
+            totalFiles = 2,
+            totalBytes = 0L,
+            uploadRunning = false,
+            cancelling = false,
+            wasCancelled = false,
+            notice = null,
+            prevMonotonicBytes = 0L,
+            speedEstimator = SpeedEstimator(),
+            nowMs = 1_000L,
+        )
+        assertEquals(UploadRunPhase.COMPLETE_WITH_ERRORS, failedState.phase)
+        assertEquals(50, failedState.percent)
+        assertEquals(50 to 0.5f, computeDisplayProgress(failedState))
+        assertEquals(50, failedState.notificationSummary().progress)
+    }
+
+    @Test
+    fun computeDisplayProgressAndPinnedBarHelpers() {
+        val clean = UploadUiState(phase = UploadRunPhase.COMPLETE, percent = 100, fraction = 1f)
+        assertEquals(100 to 1f, computeDisplayProgress(clean))
+
+        val withErr = UploadUiState(phase = UploadRunPhase.COMPLETE_WITH_ERRORS, failed = 1, percent = 60, fraction = 0.6f)
+        assertEquals(60 to 0.6f, computeDisplayProgress(withErr))
+
+        assertNull(pinnedBarActionText(retryableCount = 0, canRetry = true))
+        assertNull(pinnedBarActionText(retryableCount = 0, canRetry = false))
+        assertEquals("Retry", pinnedBarActionText(retryableCount = 2, canRetry = true))
+        assertEquals("Fix account", pinnedBarActionText(retryableCount = 2, canRetry = false))
+
+        assertFalse(usesErrorContrast(UploadRunPhase.UPLOADING, failed = 2))
+        assertFalse(usesErrorContrast(UploadRunPhase.COMPLETE, failed = 0))
+        assertTrue(usesErrorContrast(UploadRunPhase.COMPLETE_WITH_ERRORS, failed = 1))
+
+        assertEquals("Copied 1 error", formatCopiedErrorsMessage(1))
+        assertEquals("Copied 4 errors", formatCopiedErrorsMessage(4))
+    }
 }

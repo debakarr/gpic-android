@@ -9,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
@@ -85,11 +86,13 @@ class MainActivity : ComponentActivity() {
                 val editorVm = viewModel { EditorViewModel(app, app.credentialStore) }
                 val homeState by homeVm.state.collectAsState()
                 val uploadUiState by homeVm.uploadUiState.collectAsState()
+                val selection by homeVm.selection.collectAsState()
                 val albumState by albumsVm.state.collectAsState()
                 val backStackEntry by nav.currentBackStackEntryAsState()
                 val currentDestination = backStackEntry?.destination
                 val inShell = currentDestination == null ||
                     currentDestination.hierarchy.any { it.route == AppRoutes.SHELL }
+                val inLibrarySelection = selection.isNotEmpty() && currentDestination?.route == AppRoutes.LIBRARY
                 var showProgressSheet by rememberSaveable { mutableStateOf(false) }
 
                 // Refresh auth whenever navigation changes (e.g. returning from Auth).
@@ -129,16 +132,21 @@ class MainActivity : ComponentActivity() {
                             Column {
                                 PinnedUploadStatusBar(
                                     state = uploadUiState,
+                                    canRetry = homeState.hasAuth && homeState.authProblem == null,
                                     onOpenSheet = { showProgressSheet = true },
                                     onRetry = { homeVm.retryFailed() },
+                                    onFixAccount = { nav.navigate(AppRoutes.AUTH) { launchSingleTop = true } },
                                     onDismiss = { homeVm.dismissUploadBar() },
+                                    modifier = if (inLibrarySelection) Modifier.navigationBarsPadding() else Modifier,
                                 )
-                                AppBottomBar(
-                                    currentDestination = currentDestination,
-                                    homeState = homeState,
-                                    uploadUiState = uploadUiState,
-                                    onSelectTab = { route -> navigateToTab(nav, route) },
-                                )
+                                if (!inLibrarySelection) {
+                                    AppBottomBar(
+                                        currentDestination = currentDestination,
+                                        homeState = homeState,
+                                        uploadUiState = uploadUiState,
+                                        onSelectTab = { route -> navigateToTab(nav, route) },
+                                    )
+                                }
                             }
                         }
                     },
@@ -173,6 +181,7 @@ class MainActivity : ComponentActivity() {
                                 CameraScreen(
                                     vm = homeVm,
                                     onOpenLibrary = { navigateToTab(nav, AppRoutes.LIBRARY) },
+                                    onNavigateAuth = { nav.navigate(AppRoutes.AUTH) { launchSingleTop = true } },
                                     contentWindowInsets = shellTabInsets,
                                 )
                             }
@@ -238,6 +247,7 @@ class MainActivity : ComponentActivity() {
                         onFetchCameraThumb = { file -> homeVm.fetchCameraThumb(file) },
                         onCancel = { homeVm.cancelUpload() },
                         onRetryFailed = { homeVm.retryFailed() },
+                        onFixAccount = { nav.navigate(AppRoutes.AUTH) { launchSingleTop = true } },
                         onDismiss = { showProgressSheet = false },
                     )
                 }

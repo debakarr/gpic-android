@@ -183,13 +183,16 @@ data class UploadUiState(
             max = 100,
             indeterminate = totalBytes <= 0L,
         )
-        UploadRunPhase.COMPLETE, UploadRunPhase.COMPLETE_WITH_ERRORS -> NotificationSummary(
-            title = barSummary(),
-            text = notice ?: "${formatSize(processedBytes)} of ${formatSize(totalBytes)}",
-            progress = 100,
-            max = 100,
-            indeterminate = false,
-        )
+        UploadRunPhase.COMPLETE, UploadRunPhase.COMPLETE_WITH_ERRORS -> {
+            val (displayPercent, _) = computeDisplayProgress(this)
+            NotificationSummary(
+                title = barSummary(),
+                text = notice ?: "${formatSize(processedBytes)} of ${formatSize(totalBytes)}",
+                progress = displayPercent,
+                max = 100,
+                indeterminate = false,
+            )
+        }
     }
 
     fun formatErrorsForClipboard(): String = buildString {
@@ -458,8 +461,10 @@ fun buildUploadUiState(
 
     val fraction = if (effectiveTotalBytes > 0L) {
         (monotonicBytes.toFloat() / effectiveTotalBytes.toFloat()).coerceIn(0f, 1f)
-    } else if (phase.isFinished) {
+    } else if (phase == UploadRunPhase.COMPLETE && !wasCancelled && cancelled == 0 && failed == 0) {
         1f
+    } else if (phase.isFinished && effectiveTotalFiles > 0) {
+        ((uploaded + alreadyThere + skipped + rejected).toFloat() / effectiveTotalFiles.toFloat()).coerceIn(0f, 1f)
     } else {
         0f
     }
@@ -579,3 +584,34 @@ private fun toUploadFileItem(
         accountEmail = accountEmail,
     )
 }
+
+/**
+ * Display `(percent, fraction)` for [OverallProgressHeader] and notifications:
+ * only returns `(100, 1f)` when the run finished cleanly without cancellation or errors.
+ */
+fun computeDisplayProgress(state: UploadUiState): Pair<Int, Float> {
+    val cleanComplete = state.phase == UploadRunPhase.COMPLETE &&
+        !state.wasCancelled &&
+        state.cancelled == 0 &&
+        !state.hasErrors
+    return if (cleanComplete) {
+        100 to 1f
+    } else {
+        state.percent.coerceIn(0, 100) to state.fraction.coerceIn(0f, 1f)
+    }
+}
+
+/** Label for the secondary CTA on [PinnedUploadStatusBar] when retryable items exist. */
+fun pinnedBarActionText(retryableCount: Int, canRetry: Boolean): String? = when {
+    retryableCount <= 0 -> null
+    canRetry -> "Retry"
+    else -> "Fix account"
+}
+
+/** True when [PinnedUploadStatusBar] renders with `errorContainer` and requires `onErrorContainer` buttons. */
+fun usesErrorContrast(phase: UploadRunPhase, failed: Int): Boolean =
+    !phase.isActive && failed > 0
+
+/** Singular/plural toast text for copying batch errors. */
+fun formatCopiedErrorsMessage(failedCount: Int): String =
+    if (failedCount == 1) "Copied 1 error" else "Copied $failedCount errors"
