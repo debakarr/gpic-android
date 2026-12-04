@@ -14,10 +14,14 @@ object AppRoutes {
     const val AUTH = "auth"
     const val ALBUMS = "albums"
     const val EDITOR = "editor"
+    const val VIEWER_SOURCE = "source"
+    const val VIEWER_SOURCE_LIBRARY = "library"
+    const val VIEWER_SOURCE_CAMERA = "camera"
     const val VIEWER_START_INDEX = "startIndex"
-    const val VIEWER = "viewer/{$VIEWER_START_INDEX}"
+    const val VIEWER = "viewer/{$VIEWER_SOURCE}/{$VIEWER_START_INDEX}"
 
-    fun viewer(startIndex: Int): String = "viewer/$startIndex"
+    fun viewer(startIndex: Int, source: String = VIEWER_SOURCE_LIBRARY): String =
+        "viewer/$source/$startIndex"
 
     const val DEEP_LINK_LIBRARY = "gpic://library"
     const val DEEP_LINK_CAMERA = "gpic://camera"

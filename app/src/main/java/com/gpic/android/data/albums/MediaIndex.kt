@@ -56,6 +56,14 @@ class MediaIndex internal constructor(private val file: File, val accountId: Str
     }
 
     @Synchronized
+    fun undismiss(id: String) {
+        if (dismissed.remove(id)) {
+            dirty++
+            flush()
+        }
+    }
+
+    @Synchronized
     fun flush() {
         if (dirty == 0) return
         dirty = 0

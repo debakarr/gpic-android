@@ -14,15 +14,21 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,10 +37,10 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -47,6 +53,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Close
@@ -75,8 +82,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -102,9 +111,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -145,12 +156,17 @@ import com.gpic.android.data.progress.FileProgress
 import com.gpic.android.data.progress.UploadStatus
 import com.gpic.android.data.thumb.DEFAULT_THUMB_SIZE_PX
 import com.gpic.android.data.thumb.ThumbRequest
+import com.gpic.android.data.upload.UploadTarget
 import com.gpic.android.data.upload.UriSource
+import com.gpic.android.ui.components.DeleteAfterUploadConfirmDialog
+import com.gpic.android.ui.components.UploadConfirmSheet
+import com.gpic.android.ui.navigation.AppRoutes
 import com.gpic.android.ui.screens.home.HomeViewModel
 import com.gpic.android.ui.screens.home.Source
 import com.gpic.android.ui.screens.home.rememberStartUpload
 import com.gpic.android.util.formatSize
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -161,24 +177,30 @@ import okhttp3.Response
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
+import kotlin.math.abs
 
-@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@kotlin.OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @OptIn(UnstableApi::class)
 @Composable
 fun ViewerScreen(
     vm: HomeViewModel,
     startIndex: Int,
+    source: String = AppRoutes.VIEWER_SOURCE_LIBRARY,
     onBack: () -> Unit,
+    onNavigateAuth: (() -> Unit)? = null,
 ) {
     val state by vm.state.collectAsState()
     val groups by vm.groups.collectAsState()
-    val items = remember(groups) { groups.flatMap { it.items } }
+    val items = remember(source, groups, state.cameraFilteredFiles) {
+        if (source == AppRoutes.VIEWER_SOURCE_CAMERA) state.cameraFilteredFiles
+        else groups.flatMap { it.items }
+    }
 
     var hadItems by remember { mutableStateOf(items.isNotEmpty()) }
-    LaunchedEffect(items.isEmpty()) {
+    LaunchedEffect(items.isEmpty(), source) {
         if (items.isNotEmpty()) {
             hadItems = true
-        } else if (hadItems || !state.isScanning) {
+        } else if (hadItems || source == AppRoutes.VIEWER_SOURCE_CAMERA || !state.isScanning) {
             onBack()
         }
     }
@@ -195,20 +217,37 @@ fun ViewerScreen(
         }
     }
 
-    // Immersive full-screen system bars; restored cleanly on exit.
+    var showControls by rememberSaveable { mutableStateOf(true) }
+
+    // Immersive full-screen system bars with light-on-dark icons; restored cleanly on exit.
     DisposableEffect(view) {
         val window = view.context.findActivity()?.window
         val controller = window?.let { WindowCompat.getInsetsController(it, view) }
         val prevBehavior = controller?.systemBarsBehavior
+        val prevLightStatus = controller?.isAppearanceLightStatusBars
+        val prevLightNav = controller?.isAppearanceLightNavigationBars
         controller?.apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            hide(WindowInsetsCompat.Type.systemBars())
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
         }
         onDispose {
             controller?.apply {
                 show(WindowInsetsCompat.Type.systemBars())
                 if (prevBehavior != null) systemBarsBehavior = prevBehavior
+                if (prevLightStatus != null) isAppearanceLightStatusBars = prevLightStatus
+                if (prevLightNav != null) isAppearanceLightNavigationBars = prevLightNav
             }
+        }
+    }
+
+    LaunchedEffect(view, showControls) {
+        val window = view.context.findActivity()?.window ?: return@LaunchedEffect
+        val controller = WindowCompat.getInsetsController(window, view)
+        if (showControls) {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.hide(WindowInsetsCompat.Type.systemBars())
         }
     }
 
@@ -219,11 +258,15 @@ fun ViewerScreen(
 
     val safeStart = startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
     val pagerState = rememberPagerState(initialPage = safeStart) { items.size }
-    var showControls by rememberSaveable { mutableStateOf(true) }
     var showInfoSheet by rememberSaveable { mutableStateOf(false) }
     var confirmDeleteKey by remember { mutableStateOf<String?>(null) }
     var confirmCleanupKey by remember { mutableStateOf<String?>(null) }
     var albumTargetKey by remember { mutableStateOf<String?>(null) }
+    var showUploadConfirm by remember { mutableStateOf(false) }
+    var confirmSingleDeleteRun by remember { mutableStateOf(false) }
+    var pendingUploadItem by remember { mutableStateOf<DjiFile?>(null) }
+    var pendingUploadTargets by remember { mutableStateOf<List<UploadTarget>?>(null) }
+    var pendingDeleteAfter by remember { mutableStateOf(false) }
 
     val currentItem = items.getOrNull(pagerState.currentPage)
     val settledItem = items.getOrNull(pagerState.settledPage)
@@ -241,6 +284,7 @@ fun ViewerScreen(
     var videoRetryNonce by remember { mutableIntStateOf(0) }
     var scrubbing by remember { mutableStateOf(false) }
     var scrubPositionMs by remember { mutableLongStateOf(0L) }
+    var interactionNonce by remember { mutableIntStateOf(0) }
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -249,6 +293,12 @@ fun ViewerScreen(
                 if (playbackState == Player.STATE_READY) {
                     val dur = player.duration
                     if (dur > 0L) videoDurationMs = dur
+                }
+                if (playbackState == Player.STATE_ENDED) {
+                    val dur = player.duration
+                    if (dur > 0L) videoDurationMs = dur
+                    videoPositionMs = videoDurationMs
+                    showControls = true
                 }
             }
 
@@ -342,27 +392,153 @@ fun ViewerScreen(
         }
     }
 
+    // Auto-hide chrome ~3 s after active video playback begins; any interaction resets the timer.
+    LaunchedEffect(
+        showControls,
+        videoPlaying,
+        settledItem?.key,
+        scrubbing,
+        interactionNonce,
+        showInfoSheet,
+        albumTargetKey,
+        confirmDeleteKey,
+        confirmCleanupKey,
+        showUploadConfirm,
+        confirmSingleDeleteRun,
+    ) {
+        if (showControls && videoPlaying && settledItem?.isVideo == true && !scrubbing &&
+            !showInfoSheet && albumTargetKey == null && confirmDeleteKey == null &&
+            confirmCleanupKey == null && !showUploadConfirm && !confirmSingleDeleteRun
+        ) {
+            delay(3_000L)
+            showControls = false
+        }
+    }
+
     val startSingleUpload = rememberStartUpload {
+        val target = pendingUploadItem ?: return@rememberStartUpload
+        val targets = pendingUploadTargets
+        val deleteAfter = pendingDeleteAfter
+        pendingUploadItem = null
+        pendingUploadTargets = null
+        if (target.cameraPath != null) {
+            vm.startCameraUpload(
+                only = listOf(target),
+                targets = targets,
+                deleteAfterOverride = deleteAfter,
+            )
+        } else {
+            vm.startUpload(
+                only = listOf(target),
+                targets = targets,
+                deleteAfterOverride = deleteAfter,
+            )
+        }
+    }
+    val startSingleRetry = rememberStartUpload {
         currentItem?.let { item ->
-            val st = state.progressMap[item.key]?.status
-            if (st == UploadStatus.ERROR || st == UploadStatus.CANCELLED) {
-                vm.retryFailed(only = listOf(item))
-            } else {
-                vm.startUpload(only = listOf(item))
-            }
+            vm.retryFailed(only = listOf(item))
+        }
+    }
+
+    var currentPageZoomed by remember(pagerState.settledPage) { mutableStateOf(false) }
+    var dismissDragY by remember { mutableFloatStateOf(0f) }
+    var dismissDragging by remember { mutableStateOf(false) }
+    val density = LocalDensity.current
+    val dismissThresholdPx = remember(density) { with(density) { 120.dp.toPx() } }
+    val maxFadePx = remember(density) { with(density) { 400.dp.toPx() } }
+    val bgAlpha = (1f - (dismissDragY / maxFadePx).coerceIn(0f, 0.55f))
+
+    val togglePlay: () -> Unit = {
+        interactionNonce++
+        if (player.playbackState == Player.STATE_ENDED) {
+            videoPositionMs = 0L
+            player.seekTo(0L)
+            player.play()
+        } else if (player.isPlaying) {
+            player.pause()
+        } else {
+            player.play()
         }
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(Color.Black.copy(alpha = bgAlpha))
+            .pointerInput(currentPageZoomed) {
+                if (currentPageZoomed) return@pointerInput
+                val touchSlop = viewConfiguration.touchSlop
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var tracking = false
+                    var totalDx = 0f
+                    var totalDy = 0f
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val changes = event.changes
+                        if (changes.size > 1) {
+                            if (tracking) {
+                                dismissDragging = false
+                                val startY = dismissDragY
+                                scope.launch {
+                                    animate(startY, 0f, animationSpec = tween(180)) { v, _ -> dismissDragY = v }
+                                }
+                            }
+                            break
+                        }
+                        val change = changes.firstOrNull { it.id == down.id } ?: changes.firstOrNull() ?: break
+                        if (!change.pressed) {
+                            if (tracking) {
+                                dismissDragging = false
+                                if (dismissDragY >= dismissThresholdPx) {
+                                    onBack()
+                                } else {
+                                    val startY = dismissDragY
+                                    scope.launch {
+                                        animate(startY, 0f, animationSpec = tween(180)) { v, _ -> dismissDragY = v }
+                                    }
+                                }
+                            }
+                            break
+                        }
+                        if (change.isConsumed) {
+                            if (tracking) {
+                                dismissDragging = false
+                                val startY = dismissDragY
+                                scope.launch {
+                                    animate(startY, 0f, animationSpec = tween(180)) { v, _ -> dismissDragY = v }
+                                }
+                            }
+                            break
+                        }
+                        val delta = change.positionChange()
+                        totalDx += delta.x
+                        totalDy += delta.y
+                        if (!tracking) {
+                            if (abs(totalDx) > touchSlop && abs(totalDx) >= abs(totalDy)) break
+                            if (totalDy < -touchSlop) break
+                            if (totalDy > touchSlop && totalDy > abs(totalDx) * 1.2f) {
+                                tracking = true
+                                dismissDragging = true
+                                change.consume()
+                                dismissDragY = (totalDy - touchSlop).coerceAtLeast(0f)
+                            }
+                        } else {
+                            change.consume()
+                            dismissDragY = (dismissDragY + delta.y).coerceAtLeast(0f)
+                        }
+                    }
+                }
+            },
     ) {
         HorizontalPager(
             state = pagerState,
             beyondViewportPageCount = 1,
             key = { index -> items.getOrNull(index)?.key ?: index },
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { translationY = dismissDragY },
         ) { pageIndex ->
             val item = items.getOrNull(pageIndex) ?: return@HorizontalPager
             if (item.isVideo) {
@@ -375,18 +551,12 @@ fun ViewerScreen(
                     videoLoading = if (isSettled) videoLoading else false,
                     firstFrameRendered = if (isSettled) firstFrameRendered else false,
                     videoPlaying = if (isSettled) videoPlaying else false,
-                    showControls = showControls,
-                    onToggleControls = { showControls = !showControls },
-                    onTogglePlay = {
-                        if (player.playbackState == Player.STATE_ENDED) {
-                            player.seekTo(0L)
-                            player.play()
-                        } else if (player.isPlaying) {
-                            player.pause()
-                        } else {
-                            player.play()
-                        }
+                    showControls = showControls && !dismissDragging,
+                    onToggleControls = {
+                        interactionNonce++
+                        showControls = !showControls
                     },
+                    onTogglePlay = togglePlay,
                     onRetry = { videoRetryNonce++ },
                     onFetchCameraThumb = { vm.fetchCameraThumb(item) },
                 )
@@ -396,15 +566,23 @@ fun ViewerScreen(
                     pageIndex = pageIndex,
                     pagerState = pagerState,
                     cameraConnected = cameraConnected,
-                    onToggleControls = { showControls = !showControls },
+                    onToggleControls = {
+                        interactionNonce++
+                        showControls = !showControls
+                    },
+                    onZoomChanged = { zoomed ->
+                        if (pagerState.settledPage == pageIndex) currentPageZoomed = zoomed
+                    },
                     onFetchCameraThumb = { vm.fetchCameraThumb(item) },
                 )
             }
         }
 
+        val chromeVisible = showControls && !dismissDragging
+
         // Top overlay bar
         AnimatedVisibility(
-            visible = showControls,
+            visible = chromeVisible,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter),
@@ -424,8 +602,13 @@ fun ViewerScreen(
         }
 
         // Bottom overlay bar (video controls + item actions)
+        val isSettledVideo = currentItem != null &&
+            currentItem.isVideo &&
+            pagerState.settledPage == pagerState.currentPage &&
+            videoError == null
+
         AnimatedVisibility(
-            visible = showControls && currentItem != null,
+            visible = chromeVisible && currentItem != null,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter),
@@ -434,50 +617,75 @@ fun ViewerScreen(
             val prog = state.progressMap[item.key]
             val busy = state.uploadRunning
             val hasAuth = state.hasAuth && state.authProblem == null
-            val isSettledVideo = item.isVideo && pagerState.settledPage == pagerState.currentPage && videoError == null
             ViewerBottomBar(
                 item = item,
                 prog = prog,
                 busy = busy,
-                hasAuth = hasAuth,
                 isSettledVideo = isSettledVideo,
                 videoPlaying = videoPlaying,
                 videoPositionMs = if (scrubbing) scrubPositionMs else videoPositionMs,
                 videoDurationMs = videoDurationMs,
                 muted = muted,
-                onTogglePlay = {
-                    if (player.playbackState == Player.STATE_ENDED) {
-                        player.seekTo(0L)
-                        player.play()
-                    } else if (player.isPlaying) {
-                        player.pause()
-                    } else {
-                        player.play()
-                    }
-                },
+                onTogglePlay = togglePlay,
                 onSeekStart = { pos ->
                     scrubbing = true
                     scrubPositionMs = pos
+                    interactionNonce++
                 },
                 onSeekFinish = {
                     player.seekTo(scrubPositionMs)
                     videoPositionMs = scrubPositionMs
                     scrubbing = false
+                    interactionNonce++
                 },
-                onToggleMute = { muted = !muted },
+                onToggleMute = {
+                    muted = !muted
+                    interactionNonce++
+                },
                 onUploadOrRetry = {
                     if (!hasAuth) {
-                        scope.launch { snackbar.showSnackbar("Link Google Photos first to upload") }
-                    } else if (state.source == Source.CLEANUP) {
+                        scope.launch {
+                            if (onNavigateAuth != null) {
+                                val res = snackbar.showSnackbar(
+                                    message = "Link Google Photos first to upload",
+                                    actionLabel = "Link",
+                                    duration = SnackbarDuration.Short,
+                                )
+                                if (res == SnackbarResult.ActionPerformed) onNavigateAuth()
+                            } else {
+                                snackbar.showSnackbar("Link Google Photos first to upload")
+                            }
+                        }
+                    } else if (state.source == Source.CLEANUP && item.cameraPath == null) {
                         confirmCleanupKey = item.key
                     } else {
-                        startSingleUpload()
+                        val st = state.progressMap[item.key]?.status
+                        val isRetry = st == UploadStatus.ERROR || st == UploadStatus.CANCELLED
+                        if (isRetry && !state.config.deleteAfterUpload) {
+                            startSingleRetry()
+                        } else if (state.config.credentials.isNotEmpty()) {
+                            pendingUploadItem = item
+                            showUploadConfirm = true
+                        } else {
+                            scope.launch { snackbar.showSnackbar("Link Google Photos first to upload") }
+                        }
                     }
                 },
                 onDelete = { confirmDeleteKey = item.key },
                 onAddToAlbum = {
                     if (!hasAuth) {
-                        scope.launch { snackbar.showSnackbar("Link Google Photos first to add to an album") }
+                        scope.launch {
+                            if (onNavigateAuth != null) {
+                                val res = snackbar.showSnackbar(
+                                    message = "Link Google Photos first to add to an album",
+                                    actionLabel = "Link",
+                                    duration = SnackbarDuration.Short,
+                                )
+                                if (res == SnackbarResult.ActionPerformed) onNavigateAuth()
+                            } else {
+                                snackbar.showSnackbar("Link Google Photos first to add to an album")
+                            }
+                        }
                     } else {
                         scope.launch {
                             val mediaKeys = vm.indexedMediaKeysFor(setOf(item.key))
@@ -492,13 +700,87 @@ fun ViewerScreen(
             )
         }
 
+        val snackbarBottomPad = when {
+            !chromeVisible || currentItem == null -> 16.dp
+            isSettledVideo -> 148.dp
+            else -> 88.dp
+        }
         SnackbarHost(
             hostState = snackbar,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout))
-                .padding(bottom = 84.dp),
+                .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility.union(WindowInsets.displayCutout))
+                .padding(bottom = snackbarBottomPad),
         )
+    }
+
+    if (showUploadConfirm) {
+        val target = pendingUploadItem ?: currentItem
+        if (target != null && state.config.credentials.isNotEmpty()) {
+            val isCamera = target.cameraPath != null
+            UploadConfirmSheet(
+                title = "Upload ${target.displayName}",
+                subtitle = "${target.typeLabel} · ${formatSize(target.sizeBytes)}",
+                credentials = state.config.credentials,
+                activeEmail = state.authEmail,
+                serviceProblem = vm::serviceProblem,
+                isCamera = isCamera,
+                cameraStream = state.config.cameraStream,
+                deleteAfterUpload = state.config.deleteAfterUpload,
+                onFixAccount = {
+                    showUploadConfirm = false
+                    if (onNavigateAuth != null) onNavigateAuth()
+                    else scope.launch { snackbar.showSnackbar("Open Accounts to fix this credential") }
+                },
+                onConfirm = { targets, deleteAfter ->
+                    showUploadConfirm = false
+                    pendingUploadItem = target
+                    pendingUploadTargets = targets
+                    pendingDeleteAfter = deleteAfter
+                    if (deleteAfter) {
+                        confirmSingleDeleteRun = true
+                    } else {
+                        startSingleUpload()
+                    }
+                },
+                onDismiss = {
+                    showUploadConfirm = false
+                    pendingUploadItem = null
+                },
+            )
+        }
+    }
+
+    if (confirmSingleDeleteRun) {
+        val target = pendingUploadItem ?: currentItem
+        if (target == null) {
+            confirmSingleDeleteRun = false
+        } else {
+            val sourceLabel = when {
+                target.cameraPath != null -> "camera"
+                target.uri?.authority == UriSource.MTP_AUTHORITY -> "USB camera"
+                else -> "phone storage"
+            }
+            val ready = state.camera as? CameraState.Ready
+            val extraNote = if (target.cameraPath != null && ready != null && !ready.hasInternet) {
+                "No internet while on the camera's WiFi: if the phone has to leave camera WiFi to upload, camera originals will be kept."
+            } else null
+            DeleteAfterUploadConfirmDialog(
+                files = listOf(target),
+                targetCount = pendingUploadTargets?.size ?: 1,
+                sourceLabel = sourceLabel,
+                extraNote = extraNote,
+                onConfirm = {
+                    confirmSingleDeleteRun = false
+                    startSingleUpload()
+                },
+                onDismiss = {
+                    confirmSingleDeleteRun = false
+                    pendingUploadItem = null
+                    pendingUploadTargets = null
+                },
+            )
+        }
     }
 
     if (showInfoSheet && currentItem != null) {
@@ -626,9 +908,11 @@ private fun PhotoPage(
     pagerState: PagerState,
     cameraConnected: Boolean,
     onToggleControls: () -> Unit,
+    onZoomChanged: (Boolean) -> Unit,
     onFetchCameraThumb: suspend () -> ByteArray?,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val imageLoader = remember(context) { (context.applicationContext as? GpicApp)?.imageLoader }
     val dm = context.resources.displayMetrics
     val maxW = dm.widthPixels.coerceAtLeast(1)
@@ -638,15 +922,25 @@ private fun PhotoPage(
     var scale by remember(item.key) { mutableFloatStateOf(ViewerMath.MIN_ZOOM) }
     var offset by remember(item.key) { mutableStateOf(Offset.Zero) }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
+    var imageSize by remember(item.key) { mutableStateOf(IntSize.Zero) }
+    var doubleTapJob by remember(item.key) { mutableStateOf<Job?>(null) }
+
+    LaunchedEffect(scale) {
+        onZoomChanged(ViewerMath.shouldConsumePan(scale))
+    }
 
     LaunchedEffect(pagerState.settledPage) {
         if (pagerState.settledPage != pageIndex) {
+            doubleTapJob?.cancel()
             scale = ViewerMath.MIN_ZOOM
             offset = Offset.Zero
+        } else {
+            onZoomChanged(ViewerMath.shouldConsumePan(scale))
         }
     }
 
     val transformState = rememberTransformableState { centroid, zoomChange, panChange, _ ->
+        doubleTapJob?.cancel()
         val (nextScale, cx, cy) = ViewerMath.pinchTransformStep(
             currentScale = scale,
             offsetX = offset.x,
@@ -658,6 +952,8 @@ private fun PhotoPage(
             centroidY = if (centroid.isSpecified) centroid.y else Float.NaN,
             width = containerSize.width.toFloat(),
             height = containerSize.height.toFloat(),
+            imageWidth = imageSize.width.toFloat(),
+            imageHeight = imageSize.height.toFloat(),
         )
         scale = nextScale
         offset = Offset(cx, cy)
@@ -736,22 +1032,49 @@ private fun PhotoPage(
                 detectTapGestures(
                     onTap = { onToggleControls() },
                     onDoubleTap = { tap ->
-                        val (nextScale, nx, ny) = ViewerMath.doubleTapTarget(
-                            currentScale = scale,
+                        val startScale = scale
+                        val startOffset = offset
+                        val (targetScale, tx, ty) = ViewerMath.doubleTapTarget(
+                            currentScale = startScale,
                             tapX = tap.x,
                             tapY = tap.y,
                             width = containerSize.width.toFloat(),
                             height = containerSize.height.toFloat(),
+                            imageWidth = imageSize.width.toFloat(),
+                            imageHeight = imageSize.height.toFloat(),
                         )
-                        scale = nextScale
-                        offset = Offset(nx, ny)
+                        doubleTapJob?.cancel()
+                        doubleTapJob = scope.launch {
+                            animate(
+                                initialValue = 0f,
+                                targetValue = 1f,
+                                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                            ) { t, _ ->
+                                scale = startScale + (targetScale - startScale) * t
+                                offset = Offset(
+                                    x = startOffset.x + (tx - startOffset.x) * t,
+                                    y = startOffset.y + (ty - startOffset.y) * t,
+                                )
+                            }
+                        }
                     },
                 )
             }
             .transformable(
                 state = transformState,
                 lockRotationOnZoomPan = true,
-                canPan = { ViewerMath.shouldConsumePan(scale) },
+                canPan = { pan ->
+                    ViewerMath.shouldConsumePan(
+                        scale = scale,
+                        panX = pan.x,
+                        panY = pan.y,
+                        offsetX = offset.x,
+                        width = containerSize.width.toFloat(),
+                        height = containerSize.height.toFloat(),
+                        imageWidth = imageSize.width.toFloat(),
+                        imageHeight = imageSize.height.toFloat(),
+                    )
+                },
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -760,7 +1083,15 @@ private fun PhotoPage(
             contentDescription = item.displayName,
             imageLoader = imageLoader!!,
             contentScale = ContentScale.Fit,
-            onState = { loadState = it },
+            onState = { st ->
+                loadState = st
+                if (st is AsyncImagePainter.State.Success) {
+                    val d = st.result.drawable
+                    if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) {
+                        imageSize = IntSize(d.intrinsicWidth, d.intrinsicHeight)
+                    }
+                }
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
@@ -846,7 +1177,7 @@ private fun VideoPage(
 
         if (isSettled && videoLoading) {
             CircularProgressIndicator(color = Color.White)
-        } else if (!isSettled || (showControls && !videoPlaying)) {
+        } else if (!isSettled || showControls) {
             Surface(
                 onClick = if (isSettled) onTogglePlay else onToggleControls,
                 shape = CircleShape,
@@ -951,6 +1282,7 @@ private fun InlineMediaError(
     }
 }
 
+@kotlin.OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ViewerTopBar(
     index: Int,
@@ -968,7 +1300,7 @@ private fun ViewerTopBar(
                     colors = listOf(Color.Black.copy(alpha = 0.75f), Color.Transparent),
                 ),
             )
-            .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
+            .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility.union(WindowInsets.displayCutout))
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -995,12 +1327,12 @@ private fun ViewerTopBar(
     }
 }
 
+@kotlin.OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ViewerBottomBar(
     item: DjiFile,
     prog: FileProgress?,
     busy: Boolean,
-    hasAuth: Boolean,
     isSettledVideo: Boolean,
     videoPlaying: Boolean,
     videoPositionMs: Long,
@@ -1022,7 +1354,7 @@ private fun ViewerBottomBar(
                     colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)),
                 ),
             )
-            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout))
+            .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility.union(WindowInsets.displayCutout))
             .padding(horizontal = 8.dp, vertical = 8.dp),
     ) {
         if (isSettledVideo) {
@@ -1047,6 +1379,7 @@ private fun ViewerBottomBar(
                     value = videoPositionMs.toFloat().coerceIn(0f, maxDur.toFloat()),
                     onValueChange = { onSeekStart(it.toLong()) },
                     onValueChangeFinished = onSeekFinish,
+                    enabled = videoDurationMs > 0L,
                     valueRange = 0f..maxDur.toFloat(),
                     colors = SliderDefaults.colors(
                         thumbColor = Color.White,
@@ -1070,33 +1403,14 @@ private fun ViewerBottomBar(
             }
         }
 
-        val status = prog?.status
-        val isActive = status in setOf(
-            UploadStatus.PENDING,
-            UploadStatus.QUEUED,
-            UploadStatus.PREPARING,
-            UploadStatus.HASHING,
-            UploadStatus.CHECKING,
-            UploadStatus.UPLOADING,
-            UploadStatus.RESUMING,
-            UploadStatus.COMMITTING,
-            UploadStatus.DOWNLOADING,
-        )
-        val isDone = status == UploadStatus.COMPLETED || status == UploadStatus.SKIPPED
-        val isFailed = status == UploadStatus.ERROR || status == UploadStatus.CANCELLED
-        val uploadLabel = when {
-            isActive && prog != null -> "${prog.percentage.toInt()}%"
-            isDone -> "Backed up"
-            isFailed -> "Retry"
-            else -> "Upload"
-        }
+        val action = ViewerMetadata.uploadActionState(prog, batchBusy = busy)
         val uploadIcon = when {
-            isDone -> Icons.Default.CloudDone
-            isFailed -> Icons.Default.Refresh
+            action.isDone -> Icons.Default.CloudDone
+            action.isRejected -> Icons.Default.Block
+            action.isFailed -> Icons.Default.Refresh
             else -> Icons.Default.CloudUpload
         }
-        val canUploadTap = !busy && !isActive && !isDone
-        val canDelete = !busy && (item.file != null || item.uri != null)
+        val canDelete = !busy && item.cameraPath == null && (item.file != null || item.uri != null)
 
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -1105,8 +1419,9 @@ private fun ViewerBottomBar(
         ) {
             ViewerActionButton(
                 icon = uploadIcon,
-                label = uploadLabel,
-                enabled = canUploadTap && hasAuth,
+                label = action.label,
+                enabled = action.canTap,
+                showSpinner = action.isIndeterminate,
                 onClick = onUploadOrRetry,
             )
             ViewerActionButton(
@@ -1118,7 +1433,7 @@ private fun ViewerBottomBar(
             ViewerActionButton(
                 icon = Icons.Default.PhotoAlbum,
                 label = "Add to album",
-                enabled = !busy && hasAuth,
+                enabled = !busy,
                 onClick = onAddToAlbum,
             )
         }
@@ -1130,6 +1445,7 @@ private fun ViewerActionButton(
     icon: ImageVector,
     label: String,
     enabled: Boolean,
+    showSpinner: Boolean = false,
     onClick: () -> Unit,
 ) {
     TextButton(
@@ -1145,7 +1461,15 @@ private fun ViewerActionButton(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Icon(icon, contentDescription = label, modifier = Modifier.size(22.dp))
+            if (showSpinner) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(22.dp),
+                    strokeWidth = 2.dp,
+                    color = Color.White.copy(alpha = 0.8f),
+                )
+            } else {
+                Icon(icon, contentDescription = label, modifier = Modifier.size(22.dp))
+            }
             Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -1175,8 +1499,12 @@ private fun MediaInfoSheetContent(
         val dims = details?.let { ViewerMetadata.formatDimensions(it.width, it.height) }
         val gps = ViewerMetadata.formatGps(details?.lat, details?.lon)
         val captureTime = ViewerMetadata.formatCaptureTime(details?.takenMs ?: file.takenMs, file.lastModified)
+        val durationMs = (details?.durationMs ?: 0L).takeIf { it > 0L } ?: file.durationMs
 
         InfoRow(label = "Size", value = "${file.typeLabel} · ${formatSize(file.sizeBytes)}")
+        if (file.isVideo && durationMs > 0L) {
+            InfoRow(label = "Duration", value = ViewerMetadata.formatClock(durationMs))
+        }
         InfoRow(label = "Captured", value = captureTime)
         if (dims != null) {
             InfoRow(label = "Dimensions", value = dims)
@@ -1223,6 +1551,7 @@ private fun InfoRow(label: String, value: String) {
 private data class MediaDetails(
     val width: Int = 0,
     val height: Int = 0,
+    val durationMs: Long = 0L,
     val lat: Double? = null,
     val lon: Double? = null,
     val takenMs: Long = 0L,
@@ -1268,7 +1597,7 @@ private fun resolveVideoSource(
 private fun loadMediaDetails(context: Context, file: DjiFile): MediaDetails {
     if (file.file != null) {
         if (!file.file.exists()) return MediaDetails(takenMs = file.takenMs, unreadableReason = "Local file missing")
-        return if (file.isVideo) readLocalVideoDetails(file.file.absolutePath, file.takenMs, file.lastModified)
+        return if (file.isVideo) readLocalVideoDetails(file.file.absolutePath, file.takenMs, file.lastModified, file.durationMs)
         else readLocalPhotoDetails(file.file.absolutePath, file.takenMs, file.lastModified)
     }
     if (file.uri != null) {
@@ -1276,7 +1605,7 @@ private fun loadMediaDetails(context: Context, file: DjiFile): MediaDetails {
         val err = src.checkReadable()
         if (err != null) return MediaDetails(takenMs = file.takenMs, unreadableReason = err)
         if (file.isVideo) {
-            return readUriVideoDetails(context, file.uri, file.takenMs, file.lastModified)
+            return readUriVideoDetails(context, file.uri, file.takenMs, file.lastModified, file.durationMs)
         }
         val capture = src.captureInfo()
         var width = 0
@@ -1336,25 +1665,25 @@ private fun readLocalPhotoDetails(path: String, fallbackTaken: Long, lastModifie
     return MediaDetails(width = w, height = h, lat = lat, lon = lon, takenMs = taken.takeIf { it > 0 } ?: lastModified)
 }
 
-private fun readLocalVideoDetails(path: String, fallbackTaken: Long, lastModified: Long): MediaDetails {
+private fun readLocalVideoDetails(path: String, fallbackTaken: Long, lastModified: Long, fallbackDurationMs: Long): MediaDetails {
     val retriever = MediaMetadataRetriever()
     return try {
         retriever.setDataSource(path)
-        extractVideoRetrieverDetails(retriever, fallbackTaken, lastModified)
+        extractVideoRetrieverDetails(retriever, fallbackTaken, lastModified, fallbackDurationMs)
     } catch (_: Exception) {
-        MediaDetails(takenMs = fallbackTaken.takeIf { it > 0 } ?: lastModified)
+        MediaDetails(durationMs = fallbackDurationMs, takenMs = fallbackTaken.takeIf { it > 0 } ?: lastModified)
     } finally {
         runCatching { retriever.release() }
     }
 }
 
-private fun readUriVideoDetails(context: Context, uri: Uri, fallbackTaken: Long, lastModified: Long): MediaDetails {
+private fun readUriVideoDetails(context: Context, uri: Uri, fallbackTaken: Long, lastModified: Long, fallbackDurationMs: Long): MediaDetails {
     val retriever = MediaMetadataRetriever()
     return try {
         retriever.setDataSource(context, uri)
-        extractVideoRetrieverDetails(retriever, fallbackTaken, lastModified)
+        extractVideoRetrieverDetails(retriever, fallbackTaken, lastModified, fallbackDurationMs)
     } catch (_: Exception) {
-        MediaDetails(takenMs = fallbackTaken.takeIf { it > 0 } ?: lastModified)
+        MediaDetails(durationMs = fallbackDurationMs, takenMs = fallbackTaken.takeIf { it > 0 } ?: lastModified)
     } finally {
         runCatching { retriever.release() }
     }
@@ -1364,17 +1693,20 @@ private fun extractVideoRetrieverDetails(
     retriever: MediaMetadataRetriever,
     fallbackTaken: Long,
     lastModified: Long,
+    fallbackDurationMs: Long,
 ): MediaDetails {
     val rawW = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
     val rawH = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
     val rot = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
     val (w, h) = if (rot == 90 || rot == 270) rawH to rawW else rawW to rawH
+    val dur = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
     val gps = ViewerMetadata.parseIso6709Location(
         retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION),
     )
     return MediaDetails(
         width = w,
         height = h,
+        durationMs = dur.takeIf { it > 0L } ?: fallbackDurationMs,
         lat = gps?.first,
         lon = gps?.second,
         takenMs = fallbackTaken.takeIf { it > 0 } ?: lastModified,

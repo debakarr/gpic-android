@@ -40,6 +40,8 @@ data class AlbumsUiState(
     val batchProgress: String? = null,
     /** One-shot result for a snackbar. */
     val message: String? = null,
+    /** One-shot dismissed suggestion `(id, albumTitle)` for Undo snackbar. */
+    val lastDismissed: Pair<String, String>? = null,
 ) {
     fun nameOf(s: Suggestion): String = names[s.id] ?: AlbumSuggester.title(s)
     val busy: Boolean get() = creatingId != null
@@ -110,10 +112,19 @@ class AlbumsViewModel(context: Context, private val store: CredentialStore) : Vi
     fun clearSelection() = _state.update { it.copy(selected = emptySet()) }
 
     fun dismiss(s: Suggestion) {
-        _state.update { it.copy(selected = it.selected - s.id) }
+        val title = _state.value.nameOf(s)
+        _state.update { it.copy(selected = it.selected - s.id, lastDismissed = s.id to title) }
         val index = currentIndex() ?: return
         viewModelScope.launch(Dispatchers.IO) { index.dismiss(s.id) }
     }
+
+    fun undoDismiss(id: String) {
+        _state.update { it.copy(lastDismissed = null) }
+        val index = currentIndex() ?: return
+        viewModelScope.launch(Dispatchers.IO) { index.undismiss(id) }
+    }
+
+    fun dismissUndoShown() = _state.update { it.copy(lastDismissed = null) }
 
     fun messageShown() = _state.update { it.copy(message = null) }
 

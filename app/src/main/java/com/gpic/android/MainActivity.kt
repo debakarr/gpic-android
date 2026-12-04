@@ -169,7 +169,7 @@ class MainActivity : ComponentActivity() {
                                     onNavigateAlbums = { nav.navigate(AppRoutes.ALBUMS) { launchSingleTop = true } },
                                     onNavigateEditor = { nav.navigate(AppRoutes.EDITOR) { launchSingleTop = true } },
                                     onOpenCamera = { navigateToTab(nav, AppRoutes.CAMERA) },
-                                    onOpenViewer = { index -> nav.navigate(AppRoutes.viewer(index)) { launchSingleTop = true } },
+                                    onOpenViewer = { index -> nav.navigate(AppRoutes.viewer(index, AppRoutes.VIEWER_SOURCE_LIBRARY)) { launchSingleTop = true } },
                                     albumSuggestions = albumState.suggestions.size,
                                     contentWindowInsets = shellTabInsets,
                                 )
@@ -182,6 +182,7 @@ class MainActivity : ComponentActivity() {
                                     vm = homeVm,
                                     onOpenLibrary = { navigateToTab(nav, AppRoutes.LIBRARY) },
                                     onNavigateAuth = { nav.navigate(AppRoutes.AUTH) { launchSingleTop = true } },
+                                    onOpenViewer = { index -> nav.navigate(AppRoutes.viewer(index, AppRoutes.VIEWER_SOURCE_CAMERA)) { launchSingleTop = true } },
                                     contentWindowInsets = shellTabInsets,
                                 )
                             }
@@ -200,26 +201,37 @@ class MainActivity : ComponentActivity() {
                             composable(route = AppRoutes.SETTINGS) {
                                 SettingsScreen(
                                     store = app.credentialStore,
+                                    onManageAccounts = { nav.navigate(AppRoutes.AUTH) { launchSingleTop = true } },
                                     contentWindowInsets = shellTabInsets,
                                 )
                             }
                         }
 
                         composable(route = AppRoutes.AUTH) {
-                            AuthScreen(store = app.credentialStore, onDone = { nav.popBackStack() })
+                            AuthScreen(
+                                store = app.credentialStore,
+                                uploadRunning = homeState.uploadRunning,
+                                onDone = { nav.popBackStack() },
+                            )
                         }
                         composable(route = AppRoutes.ALBUMS) {
                             AlbumsScreen(vm = albumsVm, onBack = { nav.popBackStack() })
                         }
                         composable(
                             route = AppRoutes.VIEWER,
-                            arguments = listOf(navArgument(AppRoutes.VIEWER_START_INDEX) { type = NavType.IntType }),
+                            arguments = listOf(
+                                navArgument(AppRoutes.VIEWER_SOURCE) { type = NavType.StringType },
+                                navArgument(AppRoutes.VIEWER_START_INDEX) { type = NavType.IntType },
+                            ),
                         ) { backStack ->
+                            val source = backStack.arguments?.getString(AppRoutes.VIEWER_SOURCE) ?: AppRoutes.VIEWER_SOURCE_LIBRARY
                             val startIndex = backStack.arguments?.getInt(AppRoutes.VIEWER_START_INDEX) ?: 0
                             ViewerScreen(
                                 vm = homeVm,
                                 startIndex = startIndex,
+                                source = source,
                                 onBack = { nav.popBackStack() },
+                                onNavigateAuth = { nav.navigate(AppRoutes.AUTH) { launchSingleTop = true } },
                             )
                         }
                         composable(route = AppRoutes.EDITOR) {

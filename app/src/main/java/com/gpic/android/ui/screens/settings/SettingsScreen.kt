@@ -1,5 +1,6 @@
 package com.gpic.android.ui.screens.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -8,15 +9,21 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.gpic.android.BuildConfig
 import com.gpic.android.data.auth.AppConfig
 import com.gpic.android.data.auth.CredentialStore
+import com.gpic.android.ui.components.AccountAvatar
 import kotlin.math.roundToInt
 
 private const val MAX_THREADS = 12
@@ -39,11 +46,20 @@ private val AppConfig.quality: Quality
 fun SettingsScreen(
     store: CredentialStore,
     onBack: (() -> Unit)? = null,
+    onManageAccounts: (() -> Unit)? = null,
     contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
 ) {
     val config by store.configFlow.collectAsState()
+    var confirmDeleteToggle by remember { mutableStateOf(false) }
     // Changes apply immediately; there's no Save button to forget before pressing back.
     fun save(transform: AppConfig.() -> AppConfig) = store.saveConfig(store.loadConfig().transform())
+
+    val activeCred = remember(config) {
+        if (config.selectedEmail.isBlank()) config.credentials.firstOrNull()
+        else config.credentials.firstOrNull { it.email.equals(config.selectedEmail, ignoreCase = true) }
+            ?: config.credentials.firstOrNull()
+    }
+    val authProblem = remember(activeCred) { activeCred?.let { store.serviceProblem(it.authString) } }
 
     Scaffold(
         contentWindowInsets = contentWindowInsets,
@@ -61,6 +77,46 @@ fun SettingsScreen(
         Column(
             Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
         ) {
+            SectionHeader("Accounts")
+            ListItem(
+                leadingContent = {
+                    if (activeCred != null) {
+                        AccountAvatar(email = activeCred.email, isActive = true)
+                    } else {
+                        Icon(Icons.Default.AccountCircle, contentDescription = null, modifier = Modifier.size(36.dp))
+                    }
+                },
+                headlineContent = {
+                    Text(
+                        activeCred?.email ?: "No Google Photos account linked",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                supportingContent = {
+                    val subtitle = when {
+                        activeCred == null -> "Link an account to back up photos and videos"
+                        authProblem != null -> authProblem
+                        config.credentials.size > 1 -> "Active account • ${config.credentials.size} saved accounts"
+                        else -> "Ready to upload"
+                    }
+                    Text(
+                        subtitle,
+                        color = if (authProblem != null) MaterialTheme.colorScheme.error else Color.Unspecified,
+                    )
+                },
+                trailingContent = if (onManageAccounts != null) {
+                    {
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "Manage accounts",
+                        )
+                    }
+                } else null,
+                modifier = if (onManageAccounts != null) Modifier.clickable(onClick = onManageAccounts) else Modifier,
+            )
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
             SectionHeader("Upload quality")
             Column(Modifier.selectableGroup()) {
                 Quality.entries.forEach { q ->
@@ -91,7 +147,13 @@ fun SettingsScreen(
                     Column {
                         Slider(
                             value = threads,
-                            onValueChange = { threads = it },
+                            onValueChange = {
+                                threads = it
+                                val rounded = it.roundToInt()
+                                if (rounded != config.uploadThreads) {
+                                    save { copy(uploadThreads = rounded) }
+                                }
+                            },
                             onValueChangeFinished = { save { copy(uploadThreads = threads.roundToInt()) } },
                             valueRange = 0f..MAX_THREADS.toFloat(),
                             steps = MAX_THREADS - 1,
@@ -112,7 +174,10 @@ fun SettingsScreen(
                 detail = "Removes each file from camera or phone storage once it is uploaded or confirmed by exact hash in Google Photos. Cannot be undone.",
                 detailColor = if (config.deleteAfterUpload) MaterialTheme.colorScheme.error else Color.Unspecified,
                 checked = config.deleteAfterUpload,
-                onChange = { save { copy(deleteAfterUpload = it) } },
+                onChange = { enabled ->
+                    if (enabled) confirmDeleteToggle = true
+                    else save { copy(deleteAfterUpload = false) }
+                },
             )
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
@@ -138,7 +203,7 @@ fun SettingsScreen(
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             SectionHeader("About")
             ListItem(
-                headlineContent = { Text("GPic Android") },
+                headlineContent = { Text("GPic Android ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})") },
                 supportingContent = {
                     Text("Companion to github.com/debakarr/gpic-desktop. Uses the Google Photos mobile upload API with resumable transfers and hash-based dedup.")
                 },
@@ -150,6 +215,40 @@ fun SettingsScreen(
                 },
             )
         }
+    }
+
+    if (confirmDeleteToggle) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteToggle = false },
+            icon = {
+                Icon(
+                    Icons.Default.DeleteForever,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            },
+            title = { Text("Delete originals after upload?") },
+            text = {
+                Text(
+                    "When enabled, GPic permanently deletes each photo or video from phone or camera storage after Google Photos confirms backup. You'll still confirm before each upload run.",
+                )
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                    onClick = {
+                        confirmDeleteToggle = false
+                        save { copy(deleteAfterUpload = true) }
+                    },
+                ) { Text("Enable") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteToggle = false }) { Text("Cancel") }
+            },
+        )
     }
 }
 

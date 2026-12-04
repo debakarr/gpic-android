@@ -16,8 +16,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import coil.Coil
 import coil.compose.SubcomposeAsyncImage
+import com.gpic.android.GpicApp
 import com.gpic.android.data.albums.AlbumSuggester
 import com.gpic.android.data.albums.Suggestion
 
@@ -26,8 +32,25 @@ import com.gpic.android.data.albums.Suggestion
 fun AlbumsScreen(vm: AlbumsViewModel, onBack: () -> Unit) {
     val state by vm.state.collectAsState()
     val snackbar = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val imageLoader = remember(context) {
+        (context.applicationContext as? GpicApp)?.imageLoader ?: Coil.imageLoader(context)
+    }
     LaunchedEffect(state.message) {
         state.message?.let { snackbar.showSnackbar(it); vm.messageShown() }
+    }
+    LaunchedEffect(state.lastDismissed) {
+        val (id, title) = state.lastDismissed ?: return@LaunchedEffect
+        vm.dismissUndoShown()
+        val result = snackbar.showSnackbar(
+            message = "Dismissed “$title”",
+            actionLabel = "Undo",
+            withDismissAction = true,
+            duration = SnackbarDuration.Short,
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            vm.undoDismiss(id)
+        }
     }
     Scaffold(
         topBar = {
@@ -71,7 +94,7 @@ fun AlbumsScreen(vm: AlbumsViewModel, onBack: () -> Unit) {
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.padding(padding),
+            modifier = Modifier.padding(padding).fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -98,7 +121,7 @@ fun AlbumsScreen(vm: AlbumsViewModel, onBack: () -> Unit) {
             }
             item(key = "min") {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Suggest groups of at least", style = MaterialTheme.typography.labelLarge)
+                    Text("Suggest albums of at least", style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(3, 5, 10, 20).forEach { n ->
                             FilterChip(selected = state.minSize == n, onClick = { vm.setMinSize(n) }, label = { Text("$n") })
@@ -117,7 +140,10 @@ fun AlbumsScreen(vm: AlbumsViewModel, onBack: () -> Unit) {
                         Text("No suggestions yet", style = MaterialTheme.typography.titleMedium)
                         Text(
                             "They appear once GPic has backed up a few photos taken close together, like a day out or a trip.",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 16.dp),
                         )
                     }
                 }
@@ -129,6 +155,7 @@ fun AlbumsScreen(vm: AlbumsViewModel, onBack: () -> Unit) {
                     selected = s.id in state.selected,
                     creating = state.creatingId == s.id,
                     busy = state.busy,
+                    imageLoader = imageLoader,
                     onRename = { vm.rename(s, it) },
                     onToggle = { vm.toggleSelected(s) },
                     onCreate = { vm.create(s) },
@@ -146,6 +173,7 @@ private fun SuggestionCard(
     selected: Boolean,
     creating: Boolean,
     busy: Boolean,
+    imageLoader: coil.ImageLoader,
     onRename: (String) -> Unit,
     onToggle: () -> Unit,
     onCreate: () -> Unit,
@@ -157,7 +185,12 @@ private fun SuggestionCard(
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = selected, onCheckedChange = { onToggle() }, enabled = !busy)
+                Checkbox(
+                    checked = selected,
+                    onCheckedChange = { onToggle() },
+                    enabled = !busy,
+                    modifier = Modifier.semantics { contentDescription = "Select album $name" },
+                )
                 OutlinedTextField(
                     value = name, onValueChange = onRename,
                     label = { Text("Album name") }, singleLine = true, enabled = !busy,
@@ -173,6 +206,7 @@ private fun SuggestionCard(
                         SubcomposeAsyncImage(
                             model = Uri.parse(m.localUri),
                             contentDescription = m.name,
+                            imageLoader = imageLoader,
                             contentScale = ContentScale.Crop,
                             // Deleted after upload (or a camera that's unplugged): show a plain tile.
                             error = { Box(Modifier.background(MaterialTheme.colorScheme.surfaceVariant)) },

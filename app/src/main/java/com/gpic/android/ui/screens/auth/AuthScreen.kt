@@ -1,5 +1,6 @@
 package com.gpic.android.ui.screens.auth
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -11,12 +12,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.gpic.android.data.auth.Credential
 import com.gpic.android.data.auth.CredentialStore
 import com.gpic.android.ui.components.RemoveAccountDialog
 import com.gpic.android.ui.components.performRemoveAccount
-import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.text.KeyboardActions
@@ -32,6 +33,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 @Composable
 fun AuthScreen(
     store: CredentialStore,
+    uploadRunning: Boolean = false,
     onDone: () -> Unit,
 ) {
     var authInput by remember { mutableStateOf("") }
@@ -40,6 +42,12 @@ fun AuthScreen(
     var pendingRemove by remember { mutableStateOf<Credential?>(null) }
     val config by store.configFlow.collectAsState()
     val ctx = LocalContext.current
+
+    val activeCred = remember(config) {
+        if (config.selectedEmail.isBlank()) config.credentials.firstOrNull()
+        else config.credentials.firstOrNull { it.email.equals(config.selectedEmail, ignoreCase = true) }
+            ?: config.credentials.firstOrNull()
+    }
 
     pendingRemove?.let { cred ->
         RemoveAccountDialog(
@@ -53,9 +61,9 @@ fun AuthScreen(
         )
     }
 
-    Scaffold(topBar = { CenterAlignedTopAppBar(title = { Text("Google Photos account") }, navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.Default.Close, null) } }) }) { padding ->
+    Scaffold(topBar = { CenterAlignedTopAppBar(title = { Text("Google Photos account") }, navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.Default.Close, contentDescription = "Close") } }) }) { padding ->
         // imePadding: keep Save reachable above the keyboard.
-        Column(Modifier.padding(padding).imePadding().padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Card { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Paste your Google Photos auth line", style = MaterialTheme.typography.titleSmall)
                 Text("1. On your PC with the phone connected via USB:", style = MaterialTheme.typography.bodySmall)
@@ -65,28 +73,57 @@ fun AuthScreen(
                 Text("2. Open Google Photos app on this phone", style = MaterialTheme.typography.bodySmall)
                 Text("3. Copy the FULL line containing androidId=…&Email=…&Token=…&service=…photos.native. A line with userinfo.profile is the wrong one and will 403.", style = MaterialTheme.typography.bodySmall)
                 Text("4. Paste below and tap Save. The app stores it securely (EncryptedSharedPreferences).", style = MaterialTheme.typography.bodySmall)
-                HorizontalDivider()
-                Text("Tip: you can also run 'gpic creds list' on desktop and share the config.json via QR or file.", style = MaterialTheme.typography.bodySmall)
             } }
 
             if (config.credentials.isNotEmpty()) {
                 Card { Column(Modifier.padding(16.dp)) {
                     Text("Saved accounts", style = MaterialTheme.typography.titleSmall)
+                    if (uploadRunning) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Upload in progress — wait for it to finish before removing an account.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Spacer(Modifier.height(8.dp))
-                    config.credentials.forEach { c ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Column {
-                                Text(c.email, style = MaterialTheme.typography.bodyMedium)
-                                Text(if (c.email == config.selectedEmail) "Active" else "Tap to activate", style = MaterialTheme.typography.bodySmall)
+                    config.credentials.forEachIndexed { idx, c ->
+                        val isActive = activeCred != null && c.email.equals(activeCred.email, ignoreCase = true)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !isActive) {
+                                    store.setActive(c.email)
+                                    message = "Active: ${c.email}"
+                                    isError = false
+                                }
+                                .padding(vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    c.email,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    if (isActive) "Active" else "Tap to activate",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
-                            Row {
-                                if (c.email != config.selectedEmail) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (!isActive) {
                                     TextButton(onClick = { store.setActive(c.email); message = "Active: ${c.email}"; isError = false }) { Text("Use") }
                                 }
-                                TextButton(onClick = { pendingRemove = c }) { Text("Remove") }
+                                TextButton(onClick = { pendingRemove = c }, enabled = !uploadRunning) { Text("Remove") }
                             }
                         }
-                        HorizontalDivider()
+                        if (idx < config.credentials.lastIndex) {
+                            HorizontalDivider()
+                        }
                     }
                 } }
             }
@@ -129,9 +166,14 @@ fun AuthScreen(
                 keyboardActions = KeyboardActions(onDone = { if (authInput.isNotBlank()) save() }),
                 trailingIcon = {
                     IconButton(onClick = {
-                        val clip = (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                            .primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString()
-                        if (!clip.isNullOrBlank()) authInput = clip.trim()
+                        val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        val clip = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString()
+                        if (!clip.isNullOrBlank()) {
+                            authInput = clip.trim()
+                        } else {
+                            message = "Clipboard is empty"
+                            isError = true
+                        }
                     }) { Icon(Icons.Default.ContentPaste, "Paste from clipboard") }
                 },
             )
@@ -161,7 +203,7 @@ fun AuthScreen(
                     Text("Troubleshooting", style = MaterialTheme.typography.titleSmall)
                     Text("Why a PC? Apps can't read other apps' logs unless READ_LOGS is granted over adb, so the Photos line has to be captured with adb logcat. With MicroG/ReVanced GmsCore the line only appears when Photos fetches a fresh token (roughly hourly) — reopen Photos later if nothing shows.", style = MaterialTheme.typography.bodySmall)
                     HorizontalDivider()
-                    Text("Failed: UNREGISTERED_ON_API_CONSOLE? You do NOT need your own SHA-1/OAuth client for the paste flow — GPic reuses the Photos app registration (com.google.android.apps.photos). Fix: (1) re-copy FULL line with service=..., (2) reopen Photos once then re-copy (Token may be revoked), (3) ensure no extra spaces/line breaks. Only one-tap sign-in (official API) would need your package com.gpic.android + debug SHA1 51:8D:06:60:...:2D:A4 registered in Google Cloud Console.", style = MaterialTheme.typography.bodySmall)
+                    Text("Failed: UNREGISTERED_ON_API_CONSOLE? You do NOT need your own SHA-1/OAuth client for the paste flow — GPic reuses the Photos app registration (com.google.android.apps.photos). Fix: (1) re-copy FULL line with service=..., (2) reopen Photos once then re-copy (Token may be revoked), (3) ensure no extra spaces/line breaks.", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

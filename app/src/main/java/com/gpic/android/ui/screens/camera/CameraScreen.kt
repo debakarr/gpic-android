@@ -12,6 +12,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -69,6 +70,7 @@ fun CameraScreen(
     vm: HomeViewModel,
     onOpenLibrary: () -> Unit,
     onNavigateAuth: () -> Unit = {},
+    onOpenViewer: (Int) -> Unit = {},
     contentWindowInsets: WindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal),
 ) {
     val state by vm.state.collectAsState()
@@ -208,6 +210,9 @@ fun CameraScreen(
         }
     }
     val unUploadedBytes = remember(unUploadedFiles) { unUploadedFiles.sumOf { it.sizeBytes } }
+    val indexByKey = remember(state.cameraFilteredFiles) {
+        state.cameraFilteredFiles.withIndex().associate { (idx, file) -> file.key to idx }
+    }
 
     Scaffold(
         contentWindowInsets = contentWindowInsets,
@@ -336,13 +341,20 @@ fun CameraScreen(
                 val cameraConnected = state.camera is CameraState.Ready
                 val toShow = if (!ran) state.cameraFilteredFiles else state.cameraFilteredFiles.filter { filter.matches(state.progressMap[it.key]?.status) }
                 items(toShow, key = { it.key }) { f ->
-                    FileRow(
-                        file = f,
-                        prog = state.progressMap[f.key],
-                        onFetchCameraThumb = if (f.cameraThumbPath != null && cameraConnected) {
-                            { vm.fetchCameraThumb(f) }
-                        } else null,
-                    )
+                    val viewerIndex = indexByKey[f.key] ?: 0
+                    Box(
+                        modifier = Modifier
+                            .clip(CardDefaults.shape)
+                            .clickable { onOpenViewer(viewerIndex) },
+                    ) {
+                        FileRow(
+                            file = f,
+                            prog = state.progressMap[f.key],
+                            onFetchCameraThumb = if (f.cameraThumbPath != null && cameraConnected) {
+                                { vm.fetchCameraThumb(f) }
+                            } else null,
+                        )
+                    }
                 }
             }
 

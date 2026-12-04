@@ -15,11 +15,42 @@ object ViewerMath {
     const val MAX_ZOOM = 5f
     const val DOUBLE_TAP_ZOOM = 2.5f
     const val ZOOM_EPSILON = 1.01f
+    const val EDGE_EPSILON = 1f
 
     fun clampScale(scale: Float): Float = scale.coerceIn(MIN_ZOOM, MAX_ZOOM)
 
     /** Panning is consumed only when zoomed past 1× so HorizontalPager keeps horizontal swipes. */
     fun shouldConsumePan(scale: Float): Boolean = scale > ZOOM_EPSILON
+
+    /**
+     * Size of the image as rendered inside `(containerWidth, containerHeight)` with `ContentScale.Fit`.
+     * Falls back to container dimensions when intrinsic image dimensions are unavailable.
+     */
+    fun fittedSize(
+        containerWidth: Float,
+        containerHeight: Float,
+        imageWidth: Float = 0f,
+        imageHeight: Float = 0f,
+    ): Pair<Float, Float> {
+        if (containerWidth <= 0f || containerHeight <= 0f) return 0f to 0f
+        if (imageWidth <= 0f || imageHeight <= 0f) return containerWidth to containerHeight
+        val fitScale = minOf(containerWidth / imageWidth, containerHeight / imageHeight)
+        return (imageWidth * fitScale) to (imageHeight * fitScale)
+    }
+
+    fun maxOffset(
+        scale: Float,
+        containerWidth: Float,
+        containerHeight: Float,
+        imageWidth: Float = 0f,
+        imageHeight: Float = 0f,
+    ): Pair<Float, Float> {
+        if (scale <= ZOOM_EPSILON || containerWidth <= 0f || containerHeight <= 0f) return 0f to 0f
+        val (fittedW, fittedH) = fittedSize(containerWidth, containerHeight, imageWidth, imageHeight)
+        val maxX = ((fittedW * scale - containerWidth) / 2f).coerceAtLeast(0f)
+        val maxY = ((fittedH * scale - containerHeight) / 2f).coerceAtLeast(0f)
+        return maxX to maxY
+    }
 
     fun clampOffset(
         offsetX: Float,
@@ -27,11 +58,38 @@ object ViewerMath {
         scale: Float,
         width: Float,
         height: Float,
+        imageWidth: Float = 0f,
+        imageHeight: Float = 0f,
     ): Pair<Float, Float> {
-        if (scale <= ZOOM_EPSILON || width <= 0f || height <= 0f) return 0f to 0f
-        val maxX = ((width * scale - width) / 2f).coerceAtLeast(0f)
-        val maxY = ((height * scale - height) / 2f).coerceAtLeast(0f)
-        return offsetX.coerceIn(-maxX, maxX) to offsetY.coerceIn(-maxY, maxY)
+        val (maxX, maxY) = maxOffset(scale, width, height, imageWidth, imageHeight)
+        val cx = if (maxX <= 0f) 0f else offsetX.coerceIn(-maxX, maxX)
+        val cy = if (maxY <= 0f) 0f else offsetY.coerceIn(-maxY, maxY)
+        return cx to cy
+    }
+
+    /**
+     * Decides whether a zoomed image should consume a pan delta `(panX, panY)`.
+     * Yields horizontal drags when already at the left/right zoomed edge (or when the image does
+     * not overflow horizontally) so `HorizontalPager` can swipe between pages.
+     */
+    fun shouldConsumePan(
+        scale: Float,
+        panX: Float,
+        panY: Float,
+        offsetX: Float,
+        width: Float,
+        height: Float,
+        imageWidth: Float = 0f,
+        imageHeight: Float = 0f,
+    ): Boolean {
+        if (!shouldConsumePan(scale)) return false
+        val (maxX, _) = maxOffset(scale, width, height, imageWidth, imageHeight)
+        if (abs(panX) > abs(panY)) {
+            if (maxX <= EDGE_EPSILON) return false
+            if (panX > 0f && offsetX >= maxX - EDGE_EPSILON) return false
+            if (panX < 0f && offsetX <= -maxX + EDGE_EPSILON) return false
+        }
+        return true
     }
 
     /**
@@ -49,6 +107,8 @@ object ViewerMath {
         centroidY: Float,
         width: Float,
         height: Float,
+        imageWidth: Float = 0f,
+        imageHeight: Float = 0f,
     ): Triple<Float, Float, Float> {
         val nextScale = clampScale(currentScale * zoomChange)
         if (!shouldConsumePan(nextScale)) return Triple(nextScale, 0f, 0f)
@@ -60,7 +120,7 @@ object ViewerMath {
         } else {
             (offsetX + panX) to (offsetY + panY)
         }
-        val (clampedX, clampedY) = clampOffset(rawX, rawY, nextScale, width, height)
+        val (clampedX, clampedY) = clampOffset(rawX, rawY, nextScale, width, height, imageWidth, imageHeight)
         return Triple(nextScale, clampedX, clampedY)
     }
 
@@ -72,16 +132,28 @@ object ViewerMath {
         width: Float,
         height: Float,
         targetScale: Float = DOUBLE_TAP_ZOOM,
+        imageWidth: Float = 0f,
+        imageHeight: Float = 0f,
     ): Triple<Float, Float, Float> {
         if (currentScale > ZOOM_EPSILON) return Triple(MIN_ZOOM, 0f, 0f)
         val s = clampScale(targetScale)
         if (width <= 0f || height <= 0f) return Triple(s, 0f, 0f)
         val dx = tapX - width / 2f
         val dy = tapY - height / 2f
-        val (ox, oy) = clampOffset(-dx * (s - 1f), -dy * (s - 1f), s, width, height)
+        val (ox, oy) = clampOffset(-dx * (s - 1f), -dy * (s - 1f), s, width, height, imageWidth, imageHeight)
         return Triple(s, ox, oy)
     }
 }
+
+data class ViewerUploadActionState(
+    val label: String,
+    val isActive: Boolean,
+    val isIndeterminate: Boolean,
+    val isDone: Boolean,
+    val isRejected: Boolean,
+    val isFailed: Boolean,
+    val canTap: Boolean,
+)
 
 object ViewerMetadata {
     private val iso6709Regex = Regex("""^([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)""")
@@ -171,5 +243,49 @@ object ViewerMetadata {
         val s = totalSec % 60L
         return if (h > 0L) String.format(Locale.US, "%d:%02d:%02d", h, m, s)
         else String.format(Locale.US, "%d:%02d", m, s)
+    }
+
+    fun uploadActionState(progress: FileProgress?, batchBusy: Boolean): ViewerUploadActionState {
+        val status = progress?.status
+        val isIndeterminate = status in setOf(
+            UploadStatus.PENDING,
+            UploadStatus.QUEUED,
+            UploadStatus.PREPARING,
+            UploadStatus.HASHING,
+            UploadStatus.CHECKING,
+            UploadStatus.COMMITTING,
+        )
+        val isTransferring = status in setOf(
+            UploadStatus.DOWNLOADING,
+            UploadStatus.UPLOADING,
+            UploadStatus.RESUMING,
+        )
+        val isActive = isIndeterminate || isTransferring
+        val isDone = status == UploadStatus.COMPLETED || status == UploadStatus.SKIPPED
+        val isRejected = status == UploadStatus.REJECTED
+        val isFailed = status == UploadStatus.ERROR || status == UploadStatus.CANCELLED
+        val label = when (status) {
+            UploadStatus.PENDING, UploadStatus.QUEUED -> "Queued"
+            UploadStatus.PREPARING -> "Preparing"
+            UploadStatus.HASHING -> "Hashing"
+            UploadStatus.CHECKING -> "Checking"
+            UploadStatus.COMMITTING -> "Finishing"
+            UploadStatus.DOWNLOADING, UploadStatus.UPLOADING, UploadStatus.RESUMING ->
+                "${progress.percentage.toInt()}%"
+            UploadStatus.COMPLETED, UploadStatus.SKIPPED -> "Backed up"
+            UploadStatus.REJECTED -> "Rejected"
+            UploadStatus.ERROR, UploadStatus.CANCELLED -> "Retry"
+            null -> "Upload"
+        }
+        val canTap = !batchBusy && !isActive && !isDone && !isRejected
+        return ViewerUploadActionState(
+            label = label,
+            isActive = isActive,
+            isIndeterminate = isIndeterminate,
+            isDone = isDone,
+            isRejected = isRejected,
+            isFailed = isFailed,
+            canTap = canTap,
+        )
     }
 }

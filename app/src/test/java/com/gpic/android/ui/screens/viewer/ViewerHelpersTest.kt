@@ -32,6 +32,54 @@ class ViewerHelpersTest {
     }
 
     @Test
+    fun contentScaleFitClampsToRenderedImageBounds() {
+        // Landscape 2000×1000 inside portrait 1000×2000 container fits to 1000×500.
+        val (fitW, fitH) = ViewerMath.fittedSize(1000f, 2000f, 2000f, 1000f)
+        assertEquals(1000f, fitW, 0.001f)
+        assertEquals(500f, fitH, 0.001f)
+
+        // At 2× zoom, scaled image is 2000×1000: horizontal pan allowed (±500), vertical pan stays 0 (no black bar pan).
+        val (ox2, oy2) = ViewerMath.clampOffset(900f, 400f, 2f, 1000f, 2000f, 2000f, 1000f)
+        assertEquals(500f, ox2, 0.001f)
+        assertEquals(0f, oy2, 0.001f)
+
+        // At 5× zoom, scaled image is 5000×2500: maxX = 2000, maxY = (2500 - 2000)/2 = 250.
+        val (ox5, oy5) = ViewerMath.clampOffset(-2500f, 900f, 5f, 1000f, 2000f, 2000f, 1000f)
+        assertEquals(-2000f, ox5, 0.001f)
+        assertEquals(250f, oy5, 0.001f)
+
+        // Portrait 1000×2000 inside landscape 2000×1000 container fits to 500×1000.
+        val (pOx, pOy) = ViewerMath.clampOffset(300f, -800f, 2f, 2000f, 1000f, 1000f, 2000f)
+        assertEquals(0f, pOx, 0.001f)
+        assertEquals(-500f, pOy, 0.001f)
+    }
+
+    @Test
+    fun zoomedEdgeYieldHorizontalPanToPager() {
+        // Container 1000×2000, image 2000×1000 (fitted 1000×500). At 2× zoom, maxX = 500, maxY = 0.
+        assertFalse(ViewerMath.shouldConsumePan(1f, 20f, 0f, 0f, 1000f, 2000f, 2000f, 1000f))
+
+        // Mid-pan: both left and right drags consumed.
+        assertTrue(ViewerMath.shouldConsumePan(2f, 20f, 0f, 0f, 1000f, 2000f, 2000f, 1000f))
+        assertTrue(ViewerMath.shouldConsumePan(2f, -20f, 0f, 0f, 1000f, 2000f, 2000f, 1000f))
+
+        // At left edge (+500): dragging right yields to pager, dragging left pans back inside.
+        assertFalse(ViewerMath.shouldConsumePan(2f, 25f, 2f, 500f, 1000f, 2000f, 2000f, 1000f))
+        assertTrue(ViewerMath.shouldConsumePan(2f, -25f, 2f, 500f, 1000f, 2000f, 2000f, 1000f))
+
+        // At right edge (-500): dragging left yields to pager, dragging right pans back inside.
+        assertFalse(ViewerMath.shouldConsumePan(2f, -25f, 2f, -500f, 1000f, 2000f, 2000f, 1000f))
+        assertTrue(ViewerMath.shouldConsumePan(2f, 25f, 2f, -500f, 1000f, 2000f, 2000f, 1000f))
+
+        // Vertical-dominant drag at horizontal edge stays consumed.
+        assertTrue(ViewerMath.shouldConsumePan(2f, 5f, 30f, 500f, 1000f, 2000f, 2000f, 1000f))
+
+        // Narrow portrait image (500×2000 in 1000×2000) at 1.5× (fitted 500 -> 750 < 1000, maxX = 0):
+        // horizontal drags yield immediately so pager still swipes.
+        assertFalse(ViewerMath.shouldConsumePan(1.5f, 20f, 0f, 0f, 1000f, 2000f, 500f, 2000f))
+    }
+
+    @Test
     fun doubleTapTogglesAndAnchorsOffset() {
         val (s1, ox1, oy1) = ViewerMath.doubleTapTarget(1f, 500f, 1000f, 1000f, 2000f)
         assertEquals(2.5f, s1, 0.001f)
@@ -134,5 +182,74 @@ class ViewerHelpersTest {
         assertEquals("video/mp4", ViewerMetadata.mimeTypeFor("DJI_001.mp4", isVideo = true))
         assertEquals("0:05", ViewerMetadata.formatClock(5_000L))
         assertEquals("1:02:03", ViewerMetadata.formatClock(3_723_000L))
+        assertEquals("Preparing", ViewerMetadata.formatUploadStatus(FileProgress("k", "a.jpg", status = UploadStatus.PREPARING)))
+        assertEquals("Hashing", ViewerMetadata.formatUploadStatus(FileProgress("k", "a.jpg", status = UploadStatus.HASHING)))
+        assertEquals("Checking library", ViewerMetadata.formatUploadStatus(FileProgress("k", "a.jpg", status = UploadStatus.CHECKING)))
+        assertEquals("Rejected by Google Photos", ViewerMetadata.formatUploadStatus(FileProgress("k", "a.jpg", status = UploadStatus.REJECTED)))
+        assertEquals(
+            "Rejected: invalid image",
+            ViewerMetadata.formatUploadStatus(FileProgress("k", "a.jpg", status = UploadStatus.REJECTED, error = "invalid image")),
+        )
+    }
+
+    @Test
+    fun uploadActionStateHandlesTerminalRejectedAndIndeterminatePhases() {
+        val idle = ViewerMetadata.uploadActionState(null, batchBusy = false)
+        assertEquals("Upload", idle.label)
+        assertTrue(idle.canTap)
+        assertFalse(idle.isIndeterminate)
+
+        listOf(
+            UploadStatus.PENDING to "Queued",
+            UploadStatus.QUEUED to "Queued",
+            UploadStatus.PREPARING to "Preparing",
+            UploadStatus.HASHING to "Hashing",
+            UploadStatus.CHECKING to "Checking",
+            UploadStatus.COMMITTING to "Finishing",
+        ).forEach { (status, expectedLabel) ->
+            val st = ViewerMetadata.uploadActionState(FileProgress("k", "a.jpg", status = status), batchBusy = false)
+            assertEquals(expectedLabel, st.label)
+            assertTrue(st.isActive)
+            assertTrue(st.isIndeterminate)
+            assertFalse(st.canTap)
+        }
+
+        val uploading = ViewerMetadata.uploadActionState(
+            FileProgress("k", "a.jpg", totalBytes = 100, bytesUploaded = 42, status = UploadStatus.UPLOADING),
+            batchBusy = false,
+        )
+        assertEquals("42%", uploading.label)
+        assertFalse(uploading.isIndeterminate)
+        assertFalse(uploading.canTap)
+
+        val rejected = ViewerMetadata.uploadActionState(
+            FileProgress("k", "a.jpg", status = UploadStatus.REJECTED, error = "bad webp"),
+            batchBusy = false,
+        )
+        assertEquals("Rejected", rejected.label)
+        assertTrue(rejected.isRejected)
+        assertFalse(rejected.canTap)
+
+        val completed = ViewerMetadata.uploadActionState(
+            FileProgress("k", "a.jpg", status = UploadStatus.COMPLETED),
+            batchBusy = false,
+        )
+        assertEquals("Backed up", completed.label)
+        assertTrue(completed.isDone)
+        assertFalse(completed.canTap)
+
+        val failed = ViewerMetadata.uploadActionState(
+            FileProgress("k", "a.jpg", status = UploadStatus.ERROR),
+            batchBusy = false,
+        )
+        assertEquals("Retry", failed.label)
+        assertTrue(failed.isFailed)
+        assertTrue(failed.canTap)
+
+        val failedWhileBusy = ViewerMetadata.uploadActionState(
+            FileProgress("k", "a.jpg", status = UploadStatus.ERROR),
+            batchBusy = true,
+        )
+        assertFalse(failedWhileBusy.canTap)
     }
 }

@@ -22,8 +22,9 @@ class AppRoutesTest {
         assertFalse(AppRoutes.isShellTab(AppRoutes.VIEWER))
         assertFalse(AppRoutes.isShellTab(AppRoutes.SHELL))
         assertFalse(AppRoutes.isShellTab(null))
-        assertEquals("viewer/0", AppRoutes.viewer(0))
-        assertEquals("viewer/42", AppRoutes.viewer(42))
+        assertEquals("viewer/library/0", AppRoutes.viewer(0))
+        assertEquals("viewer/library/42", AppRoutes.viewer(42))
+        assertEquals("viewer/camera/7", AppRoutes.viewer(7, AppRoutes.VIEWER_SOURCE_CAMERA))
     }
 
     @Test fun deepLinksMapToExpectedTabs() {

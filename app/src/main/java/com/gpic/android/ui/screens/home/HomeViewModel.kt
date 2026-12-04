@@ -518,7 +518,9 @@ class HomeViewModel(
 
     suspend fun indexedMediaKeysFor(keys: Set<String>): List<String> = withContext(Dispatchers.IO) {
         val cred = credentialStore.getActiveCredential() ?: return@withContext emptyList()
-        val targets = _state.value.djiFiles.filter { it.key in keys }
+        val targets = (_state.value.djiFiles + _state.value.cameraFiles)
+            .distinctBy { it.key }
+            .filter { it.key in keys }
         if (targets.isEmpty()) return@withContext emptyList()
         val index = com.gpic.android.data.albums.MediaIndex.forAccount(context, cred.accountId)
         val byUri = index.all().mapNotNull { m -> m.localUri?.let { it to m.mediaKey } }.toMap()

@@ -72,7 +72,7 @@ fun SystemStatsCard(
 
             // CPU row
             StatRow(
-                icon = Icons.Default.Memory,
+                icon = Icons.Default.Speed,
                 label = "CPU",
                 value = "${"%.1f".format(stats.cpuPercent)}% (${java.lang.Runtime.getRuntime().availableProcessors()} cores)",
                 barFraction = (stats.cpuPercent / 100f).coerceIn(0f, 1f),
@@ -116,10 +116,11 @@ fun SystemStatsCard(
                 }
                 // tx sparkline (upload matters most)
                 SparklineLong(values = stats.txHistory.map { it.toFloat() }, color = MaterialTheme.colorScheme.primary, modifier = Modifier.fillMaxWidth().height(28.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("↑ tx history (upload)", style = MaterialTheme.typography.labelSmall)
-                    Text("↓ rx history affects dedup checks", style = MaterialTheme.typography.labelSmall)
-                }
+                Text(
+                    "↑ tx history (upload)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
