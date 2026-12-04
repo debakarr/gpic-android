@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" width="800" height="520" role="img" aria-label="Pinned Upload Status Bar and Expandable Progress Bottom Sheet">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" width="800" height="520" role="img" aria-label="Honest Progress Header, Cancel Confirmation, Per-Row Copy Error, and Persistent Run History in Activity">
   <defs>
     <linearGradient id="bg-p" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#0B1016"/>
@@ -6,98 +6,103 @@
     </linearGradient>
     <linearGradient id="th1" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#312E81"/><stop offset="100%" stop-color="#EC4899"/></linearGradient>
     <linearGradient id="th2" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#1D4ED8"/><stop offset="100%" stop-color="#38BDF8"/></linearGradient>
-    <linearGradient id="th3" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#047857"/><stop offset="100%" stop-color="#0D9488"/></linearGradient>
   </defs>
 
   <rect width="800" height="520" rx="16" fill="url(#bg-p)" stroke="#24303D" stroke-width="1.5"/>
 
-  <!-- TOP CALLOUT: PINNED UPLOAD STATUS BARS -->
-  <text x="36" y="38" fill="#9AA0A6" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" letter-spacing="0.8">PINNED ACROSS ALL SHELL TABS</text>
+  <!-- TOP CALLOUT: PINNED UPLOAD STATUS BAR (ERROR / PARTIAL CONTRAST) -->
+  <text x="36" y="34" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.8">PINNED ACROSS ALL SHELL TABS</text>
+  <rect x="36" y="44" width="728" height="44" rx="12" fill="#4A211F" stroke="#7F2D2A" stroke-width="1"/>
+  <circle cx="60" cy="66" r="9" fill="#7F2D2A"/>
+  <text x="60" y="70" fill="#FAD2CF" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" text-anchor="middle">!</text>
+  <text x="78" y="70" fill="#FAD2CF" font-family="Inter, system-ui, sans-serif" font-size="12.5" font-weight="600">14 uploaded · 2 failed · 24 cancelled</text>
+  <text x="626" y="70" fill="#FAD2CF" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700">Review</text>
+  <text x="692" y="70" fill="#FAD2CF" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700">Retry</text>
+  <text x="744" y="70" fill="#FAD2CF" font-family="Inter, system-ui, sans-serif" font-size="13" text-anchor="end">✕</text>
 
-  <!-- Active bar -->
-  <rect x="36" y="50" width="728" height="46" rx="12" fill="#212932" stroke="#37414D" stroke-width="1"/>
-  <circle cx="62" cy="71" r="10" fill="#1B3A6B"/>
-  <path d="M62 66 L67 72 H64 V76 H60 V72 H57 Z" fill="#8AB4F8"/>
-  <text x="84" y="75" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="600">Uploading 42 of 230 · 34% · 3.1 MB/s · 2m left · 2 failed</text>
-  <text x="742" y="75" fill="#9AA0A6" font-family="Inter, system-ui, sans-serif" font-size="14" text-anchor="end">⌃</text>
-  <rect x="44" y="92" width="712" height="3.5" rx="1.5" fill="#2E3843"/>
-  <rect x="44" y="92" width="246" height="3.5" rx="1.5" fill="#4285F4"/>
+  <!-- ==================== LEFT: HONEST PROGRESS SHEET + PER-ROW COPY ERROR ==================== -->
+  <rect x="36" y="102" width="424" height="398" rx="18" fill="#1A2128" stroke="#2C3540" stroke-width="1.4"/>
+  <rect x="224" y="112" width="48" height="4" rx="2" fill="#5F6368"/>
 
-  <!-- ==================== EXPANDABLE PROGRESS BOTTOM SHEET ==================== -->
-  <path d="M36 138 Q36 116 58 116 L742 116 Q764 116 764 138 L764 494 Q764 504 754 504 L46 504 Q36 504 36 494 Z" fill="#1A2128" stroke="#303B48" stroke-width="1.5"/>
-  <rect x="374" y="126" width="52" height="4.5" rx="2.2" fill="#5F6368"/>
+  <text x="56" y="140" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="17" font-weight="700">Cancelled</text>
+  <text x="56" y="156" fill="#4285F4" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="600">alex@example.com</text>
+  <text x="442" y="140" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="14" text-anchor="end">✕</text>
 
-  <!-- Sheet header -->
-  <text x="60" y="160" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="18" font-weight="700">Uploading 42 of 230</text>
-  <rect x="572" y="140" width="168" height="26" rx="13" fill="#1B3A6B"/>
-  <text x="656" y="157" fill="#D2E3FC" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600" text-anchor="middle">Target: alex@example.com</text>
+  <!-- Honest Progress Header (38%, never false 100%) -->
+  <text x="56" y="182" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="600">16 of 40 files</text>
+  <text x="442" y="182" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="700" text-anchor="end">38%</text>
+  <rect x="56" y="191" width="386" height="7" rx="3.5" fill="#2C3540"/>
+  <rect x="56" y="191" width="147" height="7" rx="3.5" fill="#4285F4"/>
+  <text x="56" y="212" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="10.5">1.56 GB of 4.10 GB · Resumable tokens kept</text>
 
-  <!-- Byte-weighted progress -->
-  <text x="60" y="184" fill="#9AA0A6" font-family="Inter, system-ui, sans-serif" font-size="12">34% · 1.62 GB of 4.78 GB · 3.1 MB/s · 2m left</text>
-  <rect x="60" y="195" width="680" height="8" rx="4" fill="#2A323A"/>
-  <rect x="60" y="195" width="238" height="8" rx="4" fill="#4285F4"/>
-
-  <!-- Status Count Chips -->
-  <g font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600">
-    <rect x="60" y="216" width="102" height="26" rx="13" fill="#143B23"/>
-    <text x="111" y="233" fill="#A8DAB5" text-anchor="middle">38 uploaded</text>
-
-    <rect x="170" y="216" width="118" height="26" rx="13" fill="#2A323A"/>
-    <text x="229" y="233" fill="#E8EAED" text-anchor="middle">4 already there</text>
-
-    <rect x="296" y="216" width="84" height="26" rx="13" fill="#5C1D1A"/>
-    <text x="338" y="233" fill="#F28B82" text-anchor="middle">2 failed</text>
-
-    <rect x="388" y="216" width="96" height="26" rx="13" fill="#212932" stroke="#37414D" stroke-width="1"/>
-    <text x="436" y="233" fill="#9AA0A6" text-anchor="middle">186 queued</text>
-
-    <!-- List filters -->
-    <rect x="572" y="216" width="44" height="26" rx="13" fill="#1B3A6B"/>
-    <text x="594" y="233" fill="#D2E3FC" text-anchor="middle">All</text>
-    <rect x="622" y="216" width="56" height="26" rx="13" fill="#212932"/>
-    <text x="650" y="233" fill="#9AA0A6" text-anchor="middle">Active</text>
-    <rect x="684" y="216" width="56" height="26" rx="13" fill="#212932"/>
-    <text x="712" y="233" fill="#9AA0A6" text-anchor="middle">Failed</text>
+  <!-- Counts row -->
+  <g font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600">
+    <rect x="56" y="224" width="90" height="22" rx="11" fill="#143B23"/>
+    <text x="101" y="238.5" fill="#A8DAB5" text-anchor="middle">14 uploaded</text>
+    <rect x="152" y="224" width="72" height="22" rx="11" fill="#4A211F"/>
+    <text x="188" y="238.5" fill="#F28B82" text-anchor="middle">2 failed</text>
+    <rect x="230" y="224" width="92" height="22" rx="11" fill="#222A33" stroke="#2C3540" stroke-width="1"/>
+    <text x="276" y="238.5" fill="#BDC1C6" text-anchor="middle">24 cancelled</text>
   </g>
 
-  <!-- Two-column sheet body: Left = Per-file rows, Right = Grouped Errors -->
-  <!-- File Row 1 -->
-  <rect x="60" y="256" width="388" height="60" rx="12" fill="#212932"/>
-  <rect x="72" y="266" width="40" height="40" rx="7" fill="url(#th1)"/>
-  <text x="122" y="281" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600">DJI_20261201_0042.MP4</text>
-  <text x="122" y="296" fill="#8AB4F8" font-family="Inter, system-ui, sans-serif" font-size="10.5">Uploading 68% · 3.1 MB/s · 42s left</text>
-  <rect x="122" y="303" width="312" height="4.5" rx="2" fill="#2F3944"/>
-  <rect x="122" y="303" width="212" height="4.5" rx="2" fill="#4285F4"/>
+  <!-- Action buttons -->
+  <rect x="56" y="256" width="218" height="32" rx="16" fill="#4285F4"/>
+  <text x="165" y="276" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" text-anchor="middle">Retry failed (26)</text>
+  <rect x="282" y="256" width="160" height="32" rx="16" fill="#222A33" stroke="#3A4654" stroke-width="1"/>
+  <text x="362" y="276" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600" text-anchor="middle">Copy errors</text>
 
-  <!-- File Row 2 -->
-  <rect x="60" y="324" width="388" height="54" rx="12" fill="#212932"/>
-  <rect x="72" y="332" width="38" height="38" rx="7" fill="url(#th2)"/>
-  <text x="120" y="348" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600">IMG_20261201_1418.JPG</text>
-  <text x="120" y="363" fill="#81C995" font-family="Inter, system-ui, sans-serif" font-size="10.5">Done · 4.6 MB · Original GPS preserved</text>
+  <!-- Per-file rows with per-row Copy error button -->
+  <rect x="56" y="302" width="386" height="62" rx="12" fill="#222A33"/>
+  <rect x="66" y="313" width="40" height="40" rx="7" fill="url(#th1)"/>
+  <text x="116" y="328" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="600">DJI_20261201_0015.MP4</text>
+  <text x="116" y="343" fill="#F28B82" font-family="Inter, system-ui, sans-serif" font-size="9.5">142 MB • [PUT] NETWORK_ERROR chunk 48/92</text>
+  <circle cx="384" cy="333" r="8" fill="#5C1D1A"/>
+  <text x="384" y="336.5" fill="#F28B82" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="700" text-anchor="middle">!</text>
+  <!-- Per-row Copy error icon button -->
+  <rect x="402" y="318" width="30" height="30" rx="8" fill="#2C3540"/>
+  <rect x="411" y="328" width="9" height="11" rx="1.5" fill="none" stroke="#E8EAED" stroke-width="1.3"/>
+  <rect x="415" y="324" width="9" height="11" rx="1.5" fill="#2C3540" stroke="#E8EAED" stroke-width="1.3"/>
 
-  <!-- File Row 3 -->
-  <rect x="60" y="386" width="388" height="54" rx="12" fill="#212932"/>
-  <rect x="72" y="394" width="38" height="38" rx="7" fill="url(#th3)"/>
-  <text x="120" y="410" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600">DJI_20261201_0039.MP4</text>
-  <text x="120" y="425" fill="#9AA0A6" font-family="Inter, system-ui, sans-serif" font-size="10.5">Already backed up · SHA-1 match skipped</text>
+  <!-- Row 2: Completed -->
+  <rect x="56" y="372" width="386" height="54" rx="12" fill="#222A33"/>
+  <rect x="66" y="380" width="38" height="38" rx="7" fill="url(#th2)"/>
+  <text x="114" y="396" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="600">IMG_20261201_1418.JPG</text>
+  <text x="114" y="411" fill="#81C995" font-family="Inter, system-ui, sans-serif" font-size="9.5">Done • 4.6 MB • Original GPS preserved</text>
+  <circle cx="418" cy="399" r="8" fill="#143B23"/>
+  <text x="418" y="402.5" fill="#81C995" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="700" text-anchor="middle">✓</text>
 
-  <!-- Right Panel: Grouped Errors -->
-  <rect x="462" y="256" width="278" height="184" rx="12" fill="#2A1617" stroke="#7F2D2A" stroke-width="1.2"/>
-  <text x="478" y="280" fill="#F28B82" font-family="Inter, system-ui, sans-serif" font-size="12.5" font-weight="700">Grouped errors (1)</text>
-  <rect x="476" y="292" width="250" height="100" rx="10" fill="#3B1A19"/>
-  <text x="488" y="312" fill="#FAD2CF" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700">Network timeout · 2 files</text>
-  <text x="488" y="330" fill="#F28B82" font-family="JetBrains Mono, monospace" font-size="9.5">[PUT] NETWORK_ERROR chunk 48/92</text>
-  <text x="488" y="348" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="10">• DJI_20261201_0015.MP4</text>
-  <text x="488" y="364" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="10">• DJI_20261201_0016.MP4</text>
-  <rect x="488" y="372" width="88" height="14" rx="7" fill="#5C1D1A"/>
-  <text x="532" y="382" fill="#FAD2CF" font-family="Inter, system-ui, sans-serif" font-size="8.5" font-weight="600" text-anchor="middle">Copy details</text>
+  <!-- Row 3: Cancelled / resumable -->
+  <rect x="56" y="434" width="386" height="50" rx="12" fill="#222A33"/>
+  <rect x="66" y="441" width="36" height="36" rx="7" fill="url(#th1)" opacity="0.7"/>
+  <text x="112" y="456" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="600">DJI_20261201_0042.MP4</text>
+  <text x="112" y="470" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="9.5">Cancelled • 218 MB • Resume token saved</text>
 
-  <text x="478" y="424" fill="#9AA0A6" font-family="Inter, system-ui, sans-serif" font-size="10">Failed items resume from last chunk on Retry.</text>
+  <!-- ==================== RIGHT TOP: CANCEL CONFIRMATION DIALOG ==================== -->
+  <rect x="476" y="102" width="288" height="176" rx="18" fill="#222A33" stroke="#3A4654" stroke-width="1.3"/>
+  <text x="496" y="132" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="14.5" font-weight="700">Cancel upload?</text>
+  <text x="496" y="154" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="10">Current file transfers will stop. Files already</text>
+  <text x="496" y="168" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="10">backed up stay in Google Photos, and</text>
+  <text x="496" y="182" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="10">resumable upload tokens are preserved so</text>
+  <text x="496" y="196" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="10">partial transfers can resume on retry.</text>
 
-  <!-- Sheet Footer Actions -->
-  <rect x="60" y="454" width="136" height="36" rx="18" fill="#2A323A"/>
-  <text x="128" y="476" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600" text-anchor="middle">Cancel run</text>
+  <text x="596" y="252" fill="#8AB4F8" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600" text-anchor="middle">Keep running</text>
+  <rect x="646" y="232" width="102" height="32" rx="16" fill="#D93025"/>
+  <text x="697" y="252" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" text-anchor="middle">Cancel upload</text>
 
-  <rect x="572" y="454" width="168" height="36" rx="18" fill="#4285F4"/>
-  <text x="656" y="476" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700" text-anchor="middle">Retry failed (2)</text>
+  <!-- ==================== RIGHT BOTTOM: PERSISTENT RUN HISTORY IN ACTIVITY ==================== -->
+  <rect x="476" y="290" width="288" height="210" rx="18" fill="#1A2128" stroke="#2C3540" stroke-width="1.3"/>
+  <text x="494" y="316" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="700">Activity · Recent runs</text>
+  <text x="746" y="316" fill="#4285F4" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="600" text-anchor="end">Clear</text>
+
+  <!-- Run History Card 1 -->
+  <rect x="492" y="330" width="256" height="72" rx="12" fill="#141A20" stroke="#2C3540" stroke-width="1"/>
+  <text x="506" y="352" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="600">38 uploaded · 4 already there</text>
+  <text x="506" y="370" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="9.5">Phone · DCIM · alex@example.com</text>
+  <text x="506" y="385" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="9.5">4.78 GB · Dec 4, 2:15 PM</text>
+
+  <!-- Run History Card 2 -->
+  <rect x="492" y="412" width="256" height="72" rx="12" fill="#141A20" stroke="#2C3540" stroke-width="1"/>
+  <text x="506" y="434" fill="#F28B82" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="600">12 uploaded · 2 failed · 4 cancelled</text>
+  <text x="506" y="452" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="9.5">DJI Osmo Action 4 · 2 accounts</text>
+  <text x="506" y="467" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="9.5">3.20 GB · Dec 3, 6:40 PM</text>
 </svg>

@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/hero-library.svg" alt="GPic Android v2.0.0 showing full-screen Media Viewer, date-grouped Library grid with pinned upload status bar and 4-tab navigation, and expandable upload progress sheet" width="100%">
+  <img src="docs/images/hero-library.svg" alt="GPic Android v2.0.0 showing full-screen Media Viewer, date-grouped Library grid with compact avatar-only account button, pinned upload status bar, and single-bar multi-select mode" width="100%">
 </p>
 
 <table>
@@ -68,15 +68,15 @@ Strict `DeletePolicy` removes local or camera files only after verified commits,
 <td width="50%" valign="top">
 
 ### Date-grouped Library grid & multi-select
-<img src="docs/images/feature-grid.svg" alt="Date-grouped Library media grid with Today, Yesterday, and 28 Nov 2026 headers, video duration badges, RAW pills, and multi-select top and bottom action bars" width="100%">
-<br><sub>Browse phone, USB-C, and camera media grouped by date with cached thumbnails, video duration badges, Photos/RAW/Videos filters, multi-folder <code>Sources</code>, and batch Upload, Album, Retry, and Delete selection bars.</sub>
+<img src="docs/images/feature-grid.svg" alt="Date-grouped Library media grid with compact avatar account button, Sources and GPS permission callout, day-level Select and Deselect toggles, selected size summary, and single SelectionBottomBar" width="100%">
+<br><sub>Browse phone, USB-C, and camera media grouped by date with a clean single-row top bar (compact avatar-only account button, <code>Sources</code>, Albums, Editor), Photos/RAW/Videos filters, GPS permission callouts, haptic long-press selection, day-level <code>Select</code>/<code>Deselect</code> toggles with total selected size, and a single <code>SelectionBottomBar</code> replacing bottom navigation.</sub>
 
 </td>
 <td width="50%" valign="top">
 
-### Pinned status bar & progress sheet
-<img src="docs/images/feature-progress.svg" alt="Pinned upload status bar and expandable progress bottom sheet with byte-weighted progress, per-file thumbnails, status counts, and grouped errors" width="100%">
-<br><sub>A persistent status bar stays pinned across Library, Camera, Activity, and Settings; tap to expand live byte-weighted progress, throughput, ETA, per-file thumbnails, grouped copyable errors, and one-tap Retry.</sub>
+### Pinned status bar, progress sheet & Activity
+<img src="docs/images/feature-progress.svg" alt="Pinned upload status bar, honest progress sheet on cancelled runs, cancel confirmation dialog, per-row copy-error button, and persistent Run History in Activity" width="100%">
+<br><sub>A persistent status bar stays pinned across Library, Camera, Activity, and Settings. Expanding shows honest progress percentages (no false 100% on cancelled or partial runs), a cancel confirmation preserving resumable tokens, grouped and per-row copy-error buttons, one-tap Retry, and persistent <b>Recent runs</b> history in Activity.</sub>
 
 </td>
 </tr>
@@ -84,15 +84,15 @@ Strict `DeletePolicy` removes local or camera files only after verified commits,
 <td width="50%" valign="top">
 
 ### Full-screen media viewer
-<img src="docs/images/feature-viewer.svg" alt="Full-screen dark media viewer with HorizontalPager indicator, ExoPlayer video controls, and EXIF metadata and GPS info sheet" width="100%">
-<br><sub>Edge-to-edge dark viewer with <code>HorizontalPager</code> swiping, pinch-to-zoom, inline ExoPlayer playback, EXIF dimensions and GPS verification sheet, and direct Upload, Album, Share, and Delete actions.</sub>
+<img src="docs/images/feature-viewer.svg" alt="Full-screen dark media viewer with ContentScale.Fit zoom, swipe-down to dismiss, video playback scrubber, safe system-bar actions, and EXIF Info sheet with video duration" width="100%">
+<br><sub>Edge-to-edge dark viewer with <code>HorizontalPager</code> swiping, <code>ContentScale.Fit</code> pinch-to-zoom, swipe-down-to-dismiss, auto-hiding video controls (3s during playback) with pause/replay scrubber, EXIF Info sheet with video duration and GPS coordinates, and safe system-bar actions (<code>Upload</code>, <code>Delete</code>, <code>Add to album</code>) using full account/delete confirmation.</sub>
 
 </td>
 <td width="50%" valign="top">
 
 ### DJI WiFi camera & multi-account targets
-<img src="docs/images/feature-camera-accounts.svg" alt="DJI Osmo Action 4 WiFi camera tab with verified post-upload delete confirmation alongside multi-account switcher and Upload to target picker" width="100%">
-<br><sub>Pair DJI Osmo Action 4 over BLE and socket-bound camera WiFi, resume staged copies, optionally delete verified shots from the camera SD card, and switch or fan out uploads across isolated accounts.</sub>
+<img src="docs/images/feature-camera-accounts.svg" alt="DJI Osmo Action 4 WiFi camera tab with Bluetooth-Approve-WiFi-Ready stepper, signal indicator, preview tap, USB View in Library, and Upload to target picker with broken-account Fix badge" width="100%">
+<br><sub>Pair DJI Osmo Action 4 with a live 4-stage stepper (<code>Bluetooth → Approve → WiFi → Ready</code>) and signal indicator, tap any camera row to preview in the viewer, jump from USB-C folders via <code>View in Library</code>, and fan out uploads across isolated accounts where invalid credentials are disabled with a <code>Needs re-link</code> / <code>Fix</code> guard.</sub>
 
 </td>
 </tr>
@@ -105,19 +105,19 @@ Strict `DeletePolicy` removes local or camera files only after verified commits,
 <td width="33%" valign="top">
 
 #### Date-grouped Grid & Viewer
-4-tab navigation shell (`Library`, `Camera`, `Activity`, `Settings`) with a 256 MB Coil thumbnail pipeline, sticky date headers, multi-select actions, and full-screen swipe/zoom viewer.
+4-tab navigation shell (`Library`, `Camera`, `Activity`, `Settings`) on neutral dark Material 3 surfaces with a 256 MB Coil thumbnail pipeline, sticky date headers with day-level `Select`/`Deselect` toggles and haptic feedback, single-bar selection mode (`SelectionBottomBar`), and full-screen swipe-down/zoom viewer.
 
 </td>
 <td width="33%" valign="top">
 
-#### Multi-Account Targets & Isolation
-Store multiple `photos.native` accounts in `EncryptedSharedPreferences`, target one or several accounts per upload run (`Upload to`), and isolate resume caches, history, album indexes, and rate limits per account.
+#### Multi-Account Targets & Settings
+Store multiple `photos.native` accounts in `EncryptedSharedPreferences`, manage them directly from the **Accounts** section in Settings, target one or several valid accounts per run (`Upload to`, with invalid accounts guarded behind `Fix`), confirm destructive **Delete originals after upload** toggles, and isolate caches and rate limits per account.
 
 </td>
 <td width="33%" valign="top">
 
-#### DJI WiFi & USB-C Camera Transfer
-Direct USB-C OTG / SAF folder access plus BLE-to-WiFi camera pairing (`CameraNet` socket binding keeps uploads on mobile/default internet), 64-bit size probing for > 4 GB videos, and verified camera SD cleanup.
+#### DJI WiFi, USB-C & Run History
+Direct USB-C OTG / SAF folder access (`View in Library`) plus BLE-to-WiFi camera pairing (`Bluetooth → Approve → WiFi → Ready` stepper, signal strength, camera row preview tap, `CameraNet` socket binding, 64-bit size probing for > 4 GB videos), verified camera SD cleanup, and persistent **Recent runs** history in Activity.
 
 </td>
 </tr>
@@ -125,7 +125,7 @@ Direct USB-C OTG / SAF folder access plus BLE-to-WiFi camera pairing (`CameraNet
 <td width="33%" valign="top">
 
 #### Smart Albums & Free Up Space
-On-device date clustering suggests Google Photos albums with multi-select batch creation, while **Free up space** backs up media older than N days/weeks/months/years and deletes originals only after exact verification.
+On-device date clustering suggests Google Photos albums with multi-select batch creation and **Undo** snackbars on dismiss, while **Free up space** backs up media older than N days/weeks/months/years and deletes originals only after exact verification.
 
 </td>
 <td width="33%" valign="top">

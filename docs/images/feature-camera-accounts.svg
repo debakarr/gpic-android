@@ -1,8 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" width="800" height="520" role="img" aria-label="DJI WiFi Camera Transfer with Verified Delete Confirmation and Multi-Account Target Picker">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" width="800" height="520" role="img" aria-label="DJI WiFi Camera Connection Stepper, Signal Strength, Preview Tap, USB View in Library, and Multi-Account Target Picker with Broken Account Guard">
   <defs>
     <linearGradient id="bg-ca" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#0B1016"/>
       <stop offset="100%" stop-color="#0D1A20"/>
+    </linearGradient>
+    <linearGradient id="camth" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1D4ED8"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
     </linearGradient>
     <clipPath id="cl"><rect x="44" y="34" width="332" height="456" rx="24"/></clipPath>
     <clipPath id="cr"><rect x="424" y="34" width="332" height="456" rx="24"/></clipPath>
@@ -10,118 +14,142 @@
 
   <rect width="800" height="520" rx="16" fill="url(#bg-ca)" stroke="#24303D" stroke-width="1.5"/>
 
-  <!-- ==================== LEFT PHONE: CAMERA TAB + VERIFIED DELETE ==================== -->
-  <rect x="38" y="28" width="344" height="468" rx="28" fill="#131920" stroke="#313D4B" stroke-width="1.8"/>
+  <!-- ==================== LEFT PHONE: CAMERA STEPPER + SIGNAL + PREVIEW TAP + USB VIEW IN LIBRARY ==================== -->
+  <rect x="38" y="28" width="344" height="468" rx="28" fill="#141A20" stroke="#2C3540" stroke-width="1.8"/>
   <g clip-path="url(#cl)">
     <rect x="44" y="34" width="332" height="456" fill="#0F1419"/>
 
     <!-- TopAppBar -->
-    <text x="62" y="68" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="17" font-weight="700">Camera</text>
-    <rect x="250" y="50" width="110" height="22" rx="11" fill="#143B23"/>
-    <text x="305" y="64.5" fill="#A8DAB5" font-family="Inter, system-ui, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle">● WiFi Ready</text>
+    <text x="62" y="66" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="17" font-weight="700">Camera</text>
 
-    <!-- Connected Camera Card -->
-    <rect x="58" y="84" width="304" height="74" rx="14" fill="#1A2128" stroke="#2D3A47" stroke-width="1"/>
-    <text x="74" y="108" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="700">DJI Osmo Action 4</text>
-    <text x="74" y="125" fill="#81C995" font-family="Inter, system-ui, sans-serif" font-size="10">BLE paired · 5 GHz CameraNet socket</text>
-    <text x="74" y="142" fill="#9AA0A6" font-family="Inter, system-ui, sans-serif" font-size="10">28 files · 6.4 GB · 64-bit size probe OK</text>
-    <rect x="284" y="96" width="66" height="24" rx="12" fill="#2A323A"/>
-    <text x="317" y="111.5" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">Disconnect</text>
+    <!-- 3-step Connection Stepper: Bluetooth -> Approve -> WiFi -> Ready -->
+    <g font-family="Inter, system-ui, sans-serif" font-size="9" text-anchor="middle">
+      <line x1="84" y1="92" x2="164" y2="92" stroke="#4285F4" stroke-width="2"/>
+      <line x1="164" y1="92" x2="246" y2="92" stroke="#4285F4" stroke-width="2"/>
+      <line x1="246" y1="92" x2="328" y2="92" stroke="#4285F4" stroke-width="2"/>
 
-    <!-- Transfer mode + Staged copies compact row -->
-    <rect x="58" y="166" width="148" height="58" rx="12" fill="#1A2128"/>
-    <text x="70" y="185" fill="#9AA0A6" font-family="Inter, system-ui, sans-serif" font-size="9.5" font-weight="600">Transfer mode</text>
-    <text x="70" y="203" fill="#D2E3FC" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700">Download first</text>
-    <text x="70" y="216" fill="#9AA0A6" font-family="Inter, system-ui, sans-serif" font-size="8.5">Resumable staging</text>
+      <circle cx="84" cy="92" r="10" fill="#4285F4"/>
+      <text x="84" y="95.5" fill="#FFFFFF" font-weight="700">✓</text>
+      <text x="84" y="114" fill="#4285F4" font-weight="600">Bluetooth</text>
 
-    <rect x="214" y="166" width="148" height="58" rx="12" fill="#1A2128"/>
-    <text x="226" y="185" fill="#9AA0A6" font-family="Inter, system-ui, sans-serif" font-size="9.5" font-weight="600">Staged copies</text>
-    <text x="226" y="203" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700">3 files · 812 MB</text>
-    <text x="350" y="216" fill="#8AB4F8" font-family="Inter, system-ui, sans-serif" font-size="9" font-weight="600" text-anchor="end">Clear</text>
+      <circle cx="164" cy="92" r="10" fill="#4285F4"/>
+      <text x="164" y="95.5" fill="#FFFFFF" font-weight="700">✓</text>
+      <text x="164" y="114" fill="#4285F4" font-weight="600">Approve</text>
 
-    <!-- Delete from camera confirmation dialog card -->
-    <rect x="58" y="236" width="304" height="190" rx="18" fill="#212932" stroke="#475569" stroke-width="1.2"/>
-    <circle cx="84" cy="264" r="13" fill="#5C1D1A"/>
-    <text x="84" y="268.5" fill="#F28B82" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="700" text-anchor="middle">!</text>
-    <text x="106" y="262" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="12.5" font-weight="700">Delete from camera?</text>
-    <text x="106" y="277" fill="#9AA0A6" font-family="Inter, system-ui, sans-serif" font-size="9.5">Post-upload verified cleanup</text>
+      <circle cx="246" cy="92" r="10" fill="#4285F4"/>
+      <text x="246" y="95.5" fill="#FFFFFF" font-weight="700">✓</text>
+      <text x="246" y="114" fill="#4285F4" font-weight="600">WiFi</text>
 
-    <text x="72" y="302" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="10.2">Remove originals from Osmo Action 4 only</text>
-    <text x="72" y="317" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="10.2">after Google Photos confirms each upload.</text>
+      <circle cx="328" cy="92" r="10" fill="#4285F4"/>
+      <text x="328" y="95.5" fill="#FFFFFF" font-weight="700">✓</text>
+      <text x="328" y="114" fill="#4285F4" font-weight="600">Ready</text>
+    </g>
 
-    <rect x="72" y="330" width="276" height="44" rx="10" fill="#142921" stroke="#1E4D3B" stroke-width="1"/>
-    <text x="82" y="348" fill="#A8DAB5" font-family="Inter, system-ui, sans-serif" font-size="9.5" font-weight="600">✓ Strict no-retry camera handle safety</text>
-    <text x="82" y="363" fill="#81C995" font-family="Inter, system-ui, sans-serif" font-size="9">Failed or unverified files stay on SD card.</text>
+    <!-- Ready StatusCard + Signal Strength -->
+    <rect x="58" y="124" width="304" height="62" rx="12" fill="#142921" stroke="#1E4D3B" stroke-width="1"/>
+    <text x="72" y="145" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700">Osmo Action 4 · 28 files</text>
+    <text x="72" y="161" fill="#A8DAB5" font-family="Inter, system-ui, sans-serif" font-size="9.5">6.4 GB · Strong (-58 dBm) · Download first</text>
+    <text x="72" y="175" fill="#81C995" font-family="Inter, system-ui, sans-serif" font-size="8.8">CameraNet socket · 64-bit size probe OK</text>
+    <text x="348" y="145" fill="#8AB4F8" font-family="Inter, system-ui, sans-serif" font-size="9.5" font-weight="600" text-anchor="end">Disconnect</text>
 
-    <rect x="72" y="384" width="128" height="30" rx="15" fill="#2A323A"/>
-    <text x="136" y="403" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="600" text-anchor="middle">Keep on SD</text>
-    <rect x="208" y="384" width="140" height="30" rx="15" fill="#D93025"/>
-    <text x="278" y="403" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="700" text-anchor="middle">Upload &amp; Delete</text>
+    <!-- USB-C Camera Folder Card with View in Library -->
+    <rect x="58" y="196" width="304" height="84" rx="12" fill="#1A2128" stroke="#2C3540" stroke-width="1"/>
+    <text x="72" y="216" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700">USB-C camera folder</text>
+    <text x="72" y="232" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="9.5">DJI Osmo Action 4 · DCIM/100MEDIA</text>
+    <rect x="72" y="244" width="144" height="26" rx="13" fill="#222A33" stroke="#3A4654" stroke-width="1"/>
+    <text x="144" y="261" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">Add camera folder</text>
+    <rect x="224" y="244" width="124" height="26" rx="13" fill="#1B3A6B"/>
+    <text x="286" y="261" fill="#D2E3FC" font-family="Inter, system-ui, sans-serif" font-size="9.5" font-weight="700" text-anchor="middle">View in Library</text>
+
+    <!-- Camera Files List with Preview Tap -->
+    <text x="60" y="302" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700">Camera files (28)</text>
+    <text x="360" y="302" fill="#8AB4F8" font-family="Inter, system-ui, sans-serif" font-size="9.5" text-anchor="end">Tap row to preview</text>
+
+    <rect x="58" y="312" width="304" height="54" rx="12" fill="#1A2128" stroke="#2C3540" stroke-width="1"/>
+    <rect x="68" y="320" width="38" height="38" rx="7" fill="url(#camth)"/>
+    <text x="116" y="335" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600">DJI_20261201_0042.MP4</text>
+    <text x="116" y="350" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="9.5">142.8 MB · 4K60 · Tap to preview</text>
+    <text x="348" y="343" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="13" text-anchor="end">›</text>
+
+    <rect x="58" y="374" width="304" height="54" rx="12" fill="#1A2128" stroke="#2C3540" stroke-width="1"/>
+    <rect x="68" y="382" width="38" height="38" rx="7" fill="#065F46"/>
+    <text x="116" y="397" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600">DJI_20261201_0043.JPG</text>
+    <text x="116" y="412" fill="#81C995" font-family="Inter, system-ui, sans-serif" font-size="9.5">5.2 MB · Uploaded</text>
+    <text x="348" y="405" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="13" text-anchor="end">›</text>
 
     <!-- Bottom Nav -->
-    <rect x="44" y="438" width="332" height="52" fill="#161C23"/>
-    <line x1="44" y1="438" x2="376" y2="438" stroke="#26303B" stroke-width="1"/>
+    <rect x="44" y="438" width="332" height="52" fill="#1A2128"/>
+    <line x1="44" y1="438" x2="376" y2="438" stroke="#2C3540" stroke-width="1"/>
     <g font-family="Inter, system-ui, sans-serif" font-size="9.5" text-anchor="middle">
-      <text x="88" y="476" fill="#9AA0A6">Library</text>
+      <text x="88" y="476" fill="#BDC1C6">Library</text>
       <rect x="146" y="446" width="44" height="18" rx="9" fill="#1B3A6B"/>
       <text x="168" y="476" fill="#D2E3FC" font-weight="700">Camera</text>
-      <text x="252" y="476" fill="#9AA0A6">Activity</text>
-      <text x="332" y="476" fill="#9AA0A6">Settings</text>
+      <text x="252" y="476" fill="#BDC1C6">Activity</text>
+      <text x="332" y="476" fill="#BDC1C6">Settings</text>
     </g>
   </g>
 
-  <!-- ==================== RIGHT PHONE: ACCOUNTS & MULTI-TARGET PICKER ==================== -->
-  <rect x="418" y="28" width="344" height="468" rx="28" fill="#131920" stroke="#313D4B" stroke-width="1.8"/>
+  <!-- ==================== RIGHT PHONE: UPLOAD TO TARGET PICKER WITH BROKEN ACCOUNT GUARD ==================== -->
+  <rect x="418" y="28" width="344" height="468" rx="28" fill="#141A20" stroke="#2C3540" stroke-width="1.8"/>
   <g clip-path="url(#cr)">
     <rect x="424" y="34" width="332" height="456" fill="#0F1419"/>
     <rect x="568" y="46" width="44" height="4" rx="2" fill="#5F6368"/>
 
-    <!-- Accounts Section -->
-    <text x="442" y="76" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="15.5" font-weight="700">Accounts</text>
-    <text x="738" y="76" fill="#8AB4F8" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600" text-anchor="end">+ Add account</text>
+    <!-- UploadConfirmSheet header -->
+    <text x="442" y="76" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="16" font-weight="700">Upload 12 files</text>
+    <text x="442" y="92" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="10">2.41 GB · Osmo Action 4</text>
+    <text x="738" y="76" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="14" text-anchor="end">✕</text>
+    <text x="442" y="112" fill="#4285F4" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="600">Active: alex@example.com</text>
 
-    <!-- Account 1 -->
-    <rect x="440" y="90" width="300" height="56" rx="12" fill="#1A2535" stroke="#4285F4" stroke-width="1.2"/>
-    <circle cx="466" cy="118" r="15" fill="#4285F4"/>
-    <text x="466" y="122.5" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700" text-anchor="middle">A</text>
-    <text x="490" y="113" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700">alex@example.com</text>
-    <text x="490" y="129" fill="#81C995" font-family="Inter, system-ui, sans-serif" font-size="9.5">Active · photos.native · isolated cache</text>
+    <!-- Upload To Section -->
+    <text x="442" y="138" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="12.5" font-weight="700">Upload to</text>
 
-    <!-- Account 2 -->
-    <rect x="440" y="154" width="300" height="54" rx="12" fill="#1A2128"/>
-    <circle cx="466" cy="181" r="15" fill="#143B23"/>
-    <text x="466" y="185.5" fill="#A8DAB5" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700" text-anchor="middle">B</text>
-    <text x="490" y="176" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="600">backup@example.com</text>
-    <text x="490" y="192" fill="#9AA0A6" font-family="Inter, system-ui, sans-serif" font-size="9.5">photos.native · scoped history &amp; pacer</text>
+    <rect x="440" y="148" width="300" height="172" rx="14" fill="#222A33"/>
 
-    <!-- Divider -->
-    <line x1="440" y1="224" x2="740" y2="224" stroke="#28333F" stroke-width="1"/>
+    <!-- Row 1: Valid + Active + Checked -->
+    <rect x="454" y="164" width="18" height="18" rx="4" fill="#4285F4"/>
+    <text x="463" y="177" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" text-anchor="middle">✓</text>
+    <circle cx="494" cy="173" r="13" fill="#4285F4"/>
+    <text x="494" y="177" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" text-anchor="middle">A</text>
+    <text x="516" y="170" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="600">alex@example.com</text>
+    <text x="516" y="185" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="9.5">Active account</text>
 
-    <!-- Upload To Multi-Target Picker -->
-    <text x="442" y="248" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="14" font-weight="700">Upload to</text>
-    <text x="442" y="264" fill="#9AA0A6" font-family="Inter, system-ui, sans-serif" font-size="10">Choose one or more target accounts for this run</text>
+    <line x1="454" y1="200" x2="726" y2="200" stroke="#2C3540" stroke-width="1"/>
 
-    <!-- Target Row 1 Checked -->
-    <rect x="440" y="276" width="300" height="46" rx="12" fill="#212932"/>
-    <rect x="454" y="290" width="18" height="18" rx="4" fill="#4285F4"/>
-    <text x="463" y="303" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" text-anchor="middle">✓</text>
-    <text x="484" y="297" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="600">alex@example.com</text>
-    <text x="484" y="312" fill="#9AA0A6" font-family="Inter, system-ui, sans-serif" font-size="9">Primary archive · Original quality</text>
+    <!-- Row 2: Valid + Checked -->
+    <rect x="454" y="216" width="18" height="18" rx="4" fill="#4285F4"/>
+    <text x="463" y="229" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" text-anchor="middle">✓</text>
+    <circle cx="494" cy="225" r="13" fill="#143B23"/>
+    <text x="494" y="229" fill="#A8DAB5" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" text-anchor="middle">B</text>
+    <text x="516" y="229" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="600">backup@example.com</text>
 
-    <!-- Target Row 2 Checked -->
-    <rect x="440" y="330" width="300" height="46" rx="12" fill="#212932"/>
-    <rect x="454" y="344" width="18" height="18" rx="4" fill="#4285F4"/>
-    <text x="463" y="357" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" text-anchor="middle">✓</text>
-    <text x="484" y="351" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="600">backup@example.com</text>
-    <text x="484" y="366" fill="#9AA0A6" font-family="Inter, system-ui, sans-serif" font-size="9">Secondary mirror · Original quality</text>
+    <line x1="454" y1="252" x2="726" y2="252" stroke="#2C3540" stroke-width="1"/>
 
-    <!-- Multi-target info note -->
-    <rect x="440" y="386" width="300" height="36" rx="10" fill="#16212E"/>
-    <text x="452" y="402" fill="#8AB4F8" font-family="Inter, system-ui, sans-serif" font-size="9.5" font-weight="600">Sequential per-account verification</text>
-    <text x="452" y="415" fill="#9AA0A6" font-family="Inter, system-ui, sans-serif" font-size="8.8">Delete-after runs only when all targets confirm.</text>
+    <!-- Row 3: Broken / Needs re-link (disabled checkbox + Needs re-link pill + Fix button) -->
+    <rect x="454" y="272" width="18" height="18" rx="4" fill="none" stroke="#5F6368" stroke-width="1.5"/>
+    <circle cx="494" cy="281" r="13" fill="#2C3540"/>
+    <text x="494" y="285" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" text-anchor="middle">O</text>
+    <text x="516" y="276" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="11.5">old@example.com</text>
+    <rect x="516" y="284" width="76" height="18" rx="4" fill="#4A211F"/>
+    <text x="554" y="296" fill="#FAD2CF" font-family="Inter, system-ui, sans-serif" font-size="9" font-weight="600" text-anchor="middle">Needs re-link</text>
+    <rect x="678" y="268" width="46" height="26" rx="13" fill="#1B3A6B"/>
+    <text x="701" y="285" fill="#8AB4F8" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="700" text-anchor="middle">Fix</text>
 
-    <!-- Confirm CTA -->
-    <rect x="440" y="434" width="300" height="38" rx="19" fill="#4285F4"/>
-    <text x="590" y="457" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle">Upload 12 files to 2 accounts</text>
+    <!-- Multi-account note -->
+    <text x="442" y="340" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="9">Multi-account camera runs download once to this phone before</text>
+    <text x="442" y="352" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="9">uploading to each account.</text>
+
+    <!-- Delete from camera toggle card -->
+    <rect x="440" y="366" width="300" height="54" rx="12" fill="#222A33"/>
+    <text x="454" y="386" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="600">Delete from camera after verified upload</text>
+    <text x="454" y="402" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="8.8">Removes each original only after all targets confirm.</text>
+    <rect x="692" y="382" width="34" height="20" rx="10" fill="#2C3540"/>
+    <circle cx="702" cy="392" r="7" fill="#BDC1C6"/>
+
+    <!-- Bottom Cancel / Upload (2) buttons -->
+    <rect x="440" y="434" width="144" height="38" rx="19" fill="#1A2128" stroke="#3A4654" stroke-width="1"/>
+    <text x="512" y="457" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="600" text-anchor="middle">Cancel</text>
+    <rect x="596" y="434" width="144" height="38" rx="19" fill="#4285F4"/>
+    <text x="668" y="457" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle">Upload (2)</text>
   </g>
 </svg>
