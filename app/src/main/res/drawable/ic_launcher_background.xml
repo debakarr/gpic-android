@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Deep indigo → teal: GPic's own palette, not Google's. -->
+<!-- Deep royal indigo -> sapphire cyan -> emerald teal gradient matching the GPic icon. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
@@ -12,8 +12,9 @@
                 android:type="linear"
                 android:startX="0" android:startY="0"
                 android:endX="108" android:endY="108"
-                android:startColor="#2B2E83"
-                android:endColor="#0E9F9A" />
+                android:startColor="#35367C"
+                android:centerColor="#167DBB"
+                android:endColor="#2BC09F" />
         </aapt:attr>
     </path>
 </vector>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Single-colour monochrome silhouette matching the GPic lens + cloud upload arrow icon
+     for Android 13+ Material You themed icons. Fits inside the 66dp adaptive safe circle. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer camera lens ring (evenOdd cutout) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M54,28 A26,26 0 1 0 54,80 A26,26 0 1 0 54,28 Z M54,34 A20,20 0 1 1 54,74 A20,20 0 1 1 54,34 Z" />
+    <!-- Upward upload arrow + sculpted cloud-arc base inside the lens -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,41 L64,52 L57.5,52 L57.5,61 L50.5,61 L50.5,52 L44,52 Z M40,68 C40,64.8 42.6,62.3 45.8,62.5 C47.3,59.4 50.4,57.5 54,57.5 C57.6,57.5 60.7,59.4 62.2,62.5 C65.4,62.3 68,64.8 68,68 C64.2,71.2 59.3,73 54,73 C48.7,73 43.8,71.2 40,68 Z" />
+</vector>
