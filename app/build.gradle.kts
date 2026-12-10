@@ -25,8 +25,8 @@ android {
         applicationId = "com.gpic.android"
         minSdk = 26
         targetSdk = 37
-        versionCode = 26
-        versionName = "2.0.2"
+        versionCode = 27
+        versionName = "2.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
@@ -130,7 +130,7 @@ dependencies {
 
 // Version-numbered APK filenames for release uploads (streambox convention:
 // `make publish V=<versionName> CODE=<versionCode>` keeps these in sync).
-val releaseVersion = "2.0.2"
+val releaseVersion = "2.1.0"
 val versionApks by tasks.registering(Copy::class) {
     dependsOn("assembleRelease")
     from(layout.buildDirectory.dir("outputs/apk/release"))

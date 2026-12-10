@@ -1,108 +1,184 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" width="800" height="520" role="img" aria-label="Honest Progress Header, Cancel Confirmation, Per-Row Copy Error, and Persistent Run History in Activity">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" width="800" height="520" role="img" aria-label="GPic Android v2.1.0 Progress: UploadTelemetryHeroCard, Expanded UploadProgressSheet with Brand-Gradient Track, Tabular Telemetry, Honest Partial Progress, Copy Error, One-Tap Retry, and Run History">
   <defs>
     <linearGradient id="bg-p" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0B1016"/>
-      <stop offset="100%" stop-color="#0E1A22"/>
+      <stop offset="0%" stop-color="#070B11"/>
+      <stop offset="55%" stop-color="#0E131B"/>
+      <stop offset="100%" stop-color="#08171C"/>
     </linearGradient>
-    <linearGradient id="th1" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#312E81"/><stop offset="100%" stop-color="#EC4899"/></linearGradient>
-    <linearGradient id="th2" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#1D4ED8"/><stop offset="100%" stop-color="#38BDF8"/></linearGradient>
+    <radialGradient id="gl-p" cx="18%" cy="18%" r="48%">
+      <stop offset="0%" stop-color="#2F2E7A" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#2F2E7A" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="gr-p" cx="84%" cy="80%" r="48%">
+      <stop offset="0%" stop-color="#0E9F9A" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#0E9F9A" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="brand-prog-p" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#4F5BD5"/>
+      <stop offset="52%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#2BC09F"/>
+    </linearGradient>
+    <linearGradient id="brand-cta-p" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4F5BD5"/>
+      <stop offset="52%" stop-color="#167DBB"/>
+      <stop offset="100%" stop-color="#2BC09F"/>
+    </linearGradient>
+
+    <linearGradient id="th1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2F2E7A"/>
+      <stop offset="55%" stop-color="#7C3AED"/>
+      <stop offset="100%" stop-color="#FB923C"/>
+    </linearGradient>
+    <linearGradient id="th2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#167DBB"/>
+      <stop offset="100%" stop-color="#2BC09F"/>
+    </linearGradient>
+    <linearGradient id="th3" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E3A8A"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
   </defs>
 
-  <rect width="800" height="520" rx="16" fill="url(#bg-p)" stroke="#24303D" stroke-width="1.5"/>
+  <rect width="800" height="520" rx="16" fill="url(#bg-p)"/>
+  <rect width="800" height="520" rx="16" fill="url(#gl-p)"/>
+  <rect width="800" height="520" rx="16" fill="url(#gr-p)"/>
+  <rect x="1" y="1" width="798" height="518" rx="15" fill="none" stroke="#253244" stroke-width="1.5"/>
 
-  <!-- TOP CALLOUT: PINNED UPLOAD STATUS BAR (ERROR / PARTIAL CONTRAST) -->
-  <text x="36" y="34" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.8">PINNED ACROSS ALL SHELL TABS</text>
-  <rect x="36" y="44" width="728" height="44" rx="12" fill="#4A211F" stroke="#7F2D2A" stroke-width="1"/>
-  <circle cx="60" cy="66" r="9" fill="#7F2D2A"/>
-  <text x="60" y="70" fill="#FAD2CF" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" text-anchor="middle">!</text>
-  <text x="78" y="70" fill="#FAD2CF" font-family="Inter, system-ui, sans-serif" font-size="12.5" font-weight="600">14 uploaded · 2 failed · 24 cancelled</text>
-  <text x="626" y="70" fill="#FAD2CF" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700">Review</text>
-  <text x="692" y="70" fill="#FAD2CF" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700">Retry</text>
-  <text x="744" y="70" fill="#FAD2CF" font-family="Inter, system-ui, sans-serif" font-size="13" text-anchor="end">✕</text>
+  <!-- ==================== TOP FULL-WIDTH: UPGRADED UploadTelemetryHeroCard ==================== -->
+  <text x="28" y="23" fill="#9FB0C2" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="9.5" font-weight="700" letter-spacing="0.8">UPLOAD TELEMETRY HERO CARD</text>
+  <text x="772" y="23" fill="#38BDF8" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="9.5" font-weight="600" text-anchor="end">PINNED IN LIBRARY · TAP TO EXPAND</text>
 
-  <!-- ==================== LEFT: HONEST PROGRESS SHEET + PER-ROW COPY ERROR ==================== -->
-  <rect x="36" y="102" width="424" height="398" rx="18" fill="#1A2128" stroke="#2C3540" stroke-width="1.4"/>
-  <rect x="224" y="112" width="48" height="4" rx="2" fill="#5F6368"/>
+  <rect x="28" y="32" width="744" height="96" rx="16" fill="#1D2634" stroke="#2B3948" stroke-width="1.2"/>
 
-  <text x="56" y="140" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="17" font-weight="700">Cancelled</text>
-  <text x="56" y="156" fill="#4285F4" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="600">alex@example.com</text>
-  <text x="442" y="140" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="14" text-anchor="end">✕</text>
+  <!-- Row 1: Heading + count pill + tabular percentage -->
+  <path d="M44 53 a5 5 0 0 1 9.2 -1.8 a4 4 0 0 1 4.8 4 h-14 z" fill="none" stroke="#38BDF8" stroke-width="1.6"/>
+  <text x="66" y="55" fill="#E8EEF5" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="13" font-weight="700">Uploading to Google Photos</text>
 
-  <!-- Honest Progress Header (38%, never false 100%) -->
-  <text x="56" y="182" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="600">16 of 40 files</text>
-  <text x="442" y="182" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="700" text-anchor="end">38%</text>
-  <rect x="56" y="191" width="386" height="7" rx="3.5" fill="#2C3540"/>
-  <rect x="56" y="191" width="147" height="7" rx="3.5" fill="#4285F4"/>
-  <text x="56" y="212" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="10.5">1.56 GB of 4.10 GB · Resumable tokens kept</text>
+  <rect x="612" y="40" width="98" height="20" rx="10" fill="#161D28" stroke="#2B3948" stroke-width="1"/>
+  <text x="661" y="53.5" fill="#9FB0C2" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="9.5" font-weight="600" text-anchor="middle">90 / 124 files</text>
+  <text x="756" y="56" fill="#E8EEF5" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="15" font-weight="700" text-anchor="end">72%</text>
 
-  <!-- Counts row -->
-  <g font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600">
-    <rect x="56" y="224" width="90" height="22" rx="11" fill="#143B23"/>
-    <text x="101" y="238.5" fill="#A8DAB5" text-anchor="middle">14 uploaded</text>
-    <rect x="152" y="224" width="72" height="22" rx="11" fill="#4A211F"/>
-    <text x="188" y="238.5" fill="#F28B82" text-anchor="middle">2 failed</text>
-    <rect x="230" y="224" width="92" height="22" rx="11" fill="#222A33" stroke="#2C3540" stroke-width="1"/>
-    <text x="276" y="238.5" fill="#BDC1C6" text-anchor="middle">24 cancelled</text>
+  <!-- Row 2: Brand-gradient progress track (#4F5BD5 -> #38BDF8 -> #2BC09F) -->
+  <rect x="44" y="66" width="712" height="7" rx="3.5" fill="#2B3948"/>
+  <rect x="44" y="66" width="513" height="7" rx="3.5" fill="url(#brand-prog-p)"/>
+
+  <!-- Row 3: Monospaced tabular speed / ETA / bytes -->
+  <text x="44" y="88" fill="#9FB0C2" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="10">18.4 MB/s · 24s left · 72%</text>
+  <text x="756" y="88" fill="#9FB0C2" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="9.5" text-anchor="end">2.95 GB of 4.10 GB</text>
+
+  <!-- Row 4: Inline filter chips + expand affordance -->
+  <g font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="9.5" font-weight="600">
+    <rect x="44" y="97" width="64" height="22" rx="11" fill="#1C2D4F" stroke="#38BDF8" stroke-opacity="0.55" stroke-width="0.9"/>
+    <text x="76" y="111.5" fill="#D6EEFF" text-anchor="middle">All 124</text>
+
+    <rect x="116" y="97" width="86" height="22" rx="11" fill="#161D28" stroke="#2B3948" stroke-width="1"/>
+    <text x="159" y="111.5" fill="#9FB0C2" text-anchor="middle">Not done 18</text>
+
+    <rect x="210" y="97" width="66" height="22" rx="11" fill="#3D1A1E" stroke="#7F2D2A" stroke-width="0.9"/>
+    <text x="243" y="111.5" fill="#F28B82" text-anchor="middle">Failed 2</text>
+  </g>
+  <text x="756" y="112" fill="#38BDF8" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="9.5" font-weight="600" text-anchor="end">Open progress sheet ⌃</text>
+
+  <!-- ==================== BOTTOM LEFT: EXPANDED UploadProgressSheet (HONEST PARTIAL PROGRESS) ==================== -->
+  <rect x="28" y="140" width="448" height="364" rx="18" fill="#161D28" stroke="#2B3948" stroke-width="1.3"/>
+  <rect x="230" y="149" width="44" height="4" rx="2" fill="#425466"/>
+
+  <!-- Sheet Header -->
+  <text x="46" y="174" fill="#E8EEF5" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="16" font-weight="700">Cancelled</text>
+  <circle cx="51" cy="187" r="3.5" fill="#2BC09F"/>
+  <text x="60" y="190" fill="#38BDF8" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="10" font-weight="600">alex@example.com</text>
+  <path d="M450 163 L459 172 M459 163 L450 172" stroke="#9FB0C2" stroke-width="1.6" stroke-linecap="round"/>
+
+  <!-- OverallProgressHeader Card (Honest 38% partial progress) -->
+  <rect x="44" y="200" width="416" height="66" rx="14" fill="#1D2634" stroke="#2B3948" stroke-width="1"/>
+  <text x="58" y="220" fill="#E8EEF5" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="12" font-weight="700">16 of 40 files</text>
+  <text x="446" y="220" fill="#F28B82" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="13.5" font-weight="700" text-anchor="end">38%</text>
+  <rect x="58" y="229" width="388" height="6" rx="3" fill="#2B3948"/>
+  <rect x="58" y="229" width="148" height="6" rx="3" fill="url(#brand-prog-p)"/>
+  <text x="58" y="254" fill="#9FB0C2" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="9.2">1.56 GB of 4.10 GB · Resumable tokens kept</text>
+
+  <!-- Filter & Counts Chips Row -->
+  <g font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="9.2" font-weight="600">
+    <rect x="44" y="274" width="84" height="22" rx="11" fill="#10342F" stroke="#2BC09F" stroke-opacity="0.45" stroke-width="0.9"/>
+    <text x="86" y="288.5" fill="#9BF2DD" text-anchor="middle">14 uploaded</text>
+
+    <rect x="134" y="274" width="66" height="22" rx="11" fill="#3D1A1E" stroke="#7F2D2A" stroke-width="0.9"/>
+    <text x="167" y="288.5" fill="#F28B82" text-anchor="middle">2 failed</text>
+
+    <rect x="206" y="274" width="86" height="22" rx="11" fill="#1D2634" stroke="#2B3948" stroke-width="1"/>
+    <text x="249" y="288.5" fill="#9FB0C2" text-anchor="middle">24 cancelled</text>
+
+    <rect x="368" y="274" width="92" height="22" rx="11" fill="#1C2D4F" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="0.9"/>
+    <text x="414" y="288.5" fill="#D6EEFF" text-anchor="middle">Partial · 38%</text>
   </g>
 
-  <!-- Action buttons -->
-  <rect x="56" y="256" width="218" height="32" rx="16" fill="#4285F4"/>
-  <text x="165" y="276" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" text-anchor="middle">Retry failed (26)</text>
-  <rect x="282" y="256" width="160" height="32" rx="16" fill="#222A33" stroke="#3A4654" stroke-width="1"/>
-  <text x="362" y="276" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600" text-anchor="middle">Copy errors</text>
+  <!-- Action Buttons: One-Tap Retry + Copy Errors -->
+  <rect x="44" y="304" width="226" height="30" rx="15" fill="url(#brand-cta-p)"/>
+  <path d="M98 319 a5 5 0 1 1 1.5 3.6 m-1.5 -3.6 v-3 m0 3 h3" fill="none" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="167" y="323" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="11" font-weight="700" text-anchor="middle">Retry failed (26)</text>
 
-  <!-- Per-file rows with per-row Copy error button -->
-  <rect x="56" y="302" width="386" height="62" rx="12" fill="#222A33"/>
-  <rect x="66" y="313" width="40" height="40" rx="7" fill="url(#th1)"/>
-  <text x="116" y="328" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="600">DJI_20261201_0015.MP4</text>
-  <text x="116" y="343" fill="#F28B82" font-family="Inter, system-ui, sans-serif" font-size="9.5">142 MB • [PUT] NETWORK_ERROR chunk 48/92</text>
-  <circle cx="384" cy="333" r="8" fill="#5C1D1A"/>
-  <text x="384" y="336.5" fill="#F28B82" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="700" text-anchor="middle">!</text>
-  <!-- Per-row Copy error icon button -->
-  <rect x="402" y="318" width="30" height="30" rx="8" fill="#2C3540"/>
-  <rect x="411" y="328" width="9" height="11" rx="1.5" fill="none" stroke="#E8EAED" stroke-width="1.3"/>
-  <rect x="415" y="324" width="9" height="11" rx="1.5" fill="#2C3540" stroke="#E8EAED" stroke-width="1.3"/>
+  <rect x="278" y="304" width="182" height="30" rx="15" fill="#1D2634" stroke="#3B4D63" stroke-width="1"/>
+  <rect x="323" y="315" width="7.5" height="9.5" rx="1.4" fill="none" stroke="#E8EEF5" stroke-width="1.2"/>
+  <rect x="326" y="312" width="7.5" height="9.5" rx="1.4" fill="#1D2634" stroke="#E8EEF5" stroke-width="1.2"/>
+  <text x="377" y="323" fill="#E8EEF5" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="11" font-weight="600" text-anchor="middle">Copy errors</text>
 
-  <!-- Row 2: Completed -->
-  <rect x="56" y="372" width="386" height="54" rx="12" fill="#222A33"/>
-  <rect x="66" y="380" width="38" height="38" rx="7" fill="url(#th2)"/>
-  <text x="114" y="396" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="600">IMG_20261201_1418.JPG</text>
-  <text x="114" y="411" fill="#81C995" font-family="Inter, system-ui, sans-serif" font-size="9.5">Done • 4.6 MB • Original GPS preserved</text>
-  <circle cx="418" cy="399" r="8" fill="#143B23"/>
-  <text x="418" y="402.5" fill="#81C995" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="700" text-anchor="middle">✓</text>
+  <!-- Row 1: Failed file with per-row Copy Error icon button -->
+  <rect x="44" y="342" width="416" height="52" rx="12" fill="#1D2634" stroke="#7F2D2A" stroke-width="1"/>
+  <rect x="54" y="350" width="36" height="36" rx="8" fill="url(#th1)"/>
+  <text x="100" y="364" fill="#E8EEF5" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="11" font-weight="600">DJI_20261201_0015.MP4</text>
+  <text x="100" y="379" fill="#F28B82" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="8.6">142 MB · [PUT] NETWORK_ERROR 48/92</text>
+  <circle cx="402" cy="368" r="8" fill="#4A1D21" stroke="#F28B82" stroke-opacity="0.5" stroke-width="0.9"/>
+  <text x="402" y="371.5" fill="#F28B82" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="10" font-weight="700" text-anchor="middle">!</text>
+  <!-- Per-row Copy Error Button -->
+  <rect x="420" y="354" width="28" height="28" rx="8" fill="#253244" stroke="#36475C" stroke-width="0.9"/>
+  <rect x="428" y="364" width="8.5" height="10" rx="1.4" fill="none" stroke="#E8EEF5" stroke-width="1.2"/>
+  <rect x="431.5" y="360.5" width="8.5" height="10" rx="1.4" fill="#253244" stroke="#E8EEF5" stroke-width="1.2"/>
 
-  <!-- Row 3: Cancelled / resumable -->
-  <rect x="56" y="434" width="386" height="50" rx="12" fill="#222A33"/>
-  <rect x="66" y="441" width="36" height="36" rx="7" fill="url(#th1)" opacity="0.7"/>
-  <text x="112" y="456" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="600">DJI_20261201_0042.MP4</text>
-  <text x="112" y="470" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="9.5">Cancelled • 218 MB • Resume token saved</text>
+  <!-- Row 2: Completed with Original GPS -->
+  <rect x="44" y="400" width="416" height="46" rx="12" fill="#1D2634" stroke="#2B3948" stroke-width="1"/>
+  <rect x="54" y="407" width="32" height="32" rx="7" fill="url(#th2)"/>
+  <text x="96" y="420" fill="#E8EEF5" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="11" font-weight="600">IMG_20261201_1418.JPG</text>
+  <text x="96" y="434" fill="#9BF2DD" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="9">Done · 4.6 MB · Original GPS intact</text>
+  <circle cx="436" cy="423" r="8.5" fill="#10342F" stroke="#2BC09F" stroke-width="1.1"/>
+  <path d="M432.5 423.2 l2.2 2.2 l4.5 -4.6" fill="none" stroke="#2BC09F" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
 
-  <!-- ==================== RIGHT TOP: CANCEL CONFIRMATION DIALOG ==================== -->
-  <rect x="476" y="102" width="288" height="176" rx="18" fill="#222A33" stroke="#3A4654" stroke-width="1.3"/>
-  <text x="496" y="132" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="14.5" font-weight="700">Cancel upload?</text>
-  <text x="496" y="154" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="10">Current file transfers will stop. Files already</text>
-  <text x="496" y="168" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="10">backed up stay in Google Photos, and</text>
-  <text x="496" y="182" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="10">resumable upload tokens are preserved so</text>
-  <text x="496" y="196" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="10">partial transfers can resume on retry.</text>
+  <!-- Row 3: Cancelled / Resumable -->
+  <rect x="44" y="452" width="416" height="44" rx="12" fill="#1D2634" stroke="#2B3948" stroke-width="1"/>
+  <rect x="54" y="459" width="30" height="30" rx="7" fill="url(#th3)" opacity="0.8"/>
+  <text x="94" y="472" fill="#E8EEF5" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="11" font-weight="600">DJI_20261201_0042.MP4</text>
+  <text x="94" y="486" fill="#9FB0C2" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="9">Cancelled · 218 MB · Resume token saved</text>
+  <circle cx="436" cy="474" r="8.5" fill="#161D28" stroke="#425466" stroke-width="1"/>
+  <rect x="433" y="470.5" width="2.2" height="7" rx="0.8" fill="#9FB0C2"/>
+  <rect x="436.8" y="470.5" width="2.2" height="7" rx="0.8" fill="#9FB0C2"/>
 
-  <text x="596" y="252" fill="#8AB4F8" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600" text-anchor="middle">Keep running</text>
-  <rect x="646" y="232" width="102" height="32" rx="16" fill="#D93025"/>
-  <text x="697" y="252" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" text-anchor="middle">Cancel upload</text>
+  <!-- ==================== BOTTOM RIGHT TOP: CANCEL CONFIRMATION DIALOG ==================== -->
+  <rect x="488" y="140" width="284" height="148" rx="16" fill="#1D2634" stroke="#2B3948" stroke-width="1.2"/>
+  <text x="506" y="166" fill="#E8EEF5" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="14" font-weight="700">Cancel upload?</text>
+  <text x="506" y="186" fill="#9FB0C2" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="9.8">Active file transfers will stop cleanly.</text>
+  <text x="506" y="200" fill="#9FB0C2" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="9.8">Backed-up files stay in Google Photos,</text>
+  <text x="506" y="214" fill="#9FB0C2" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="9.8">and resume tokens are kept for retry.</text>
 
-  <!-- ==================== RIGHT BOTTOM: PERSISTENT RUN HISTORY IN ACTIVITY ==================== -->
-  <rect x="476" y="290" width="288" height="210" rx="18" fill="#1A2128" stroke="#2C3540" stroke-width="1.3"/>
-  <text x="494" y="316" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="700">Activity · Recent runs</text>
-  <text x="746" y="316" fill="#4285F4" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="600" text-anchor="end">Clear</text>
+  <text x="598" y="262" fill="#38BDF8" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="10.8" font-weight="600" text-anchor="middle">Keep running</text>
+  <rect x="652" y="243" width="104" height="30" rx="15" fill="#D93025"/>
+  <text x="704" y="262" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="10.5" font-weight="700" text-anchor="middle">Cancel upload</text>
+
+  <!-- ==================== BOTTOM RIGHT BOTTOM: PERSISTENT RUN HISTORY ==================== -->
+  <rect x="488" y="298" width="284" height="206" rx="16" fill="#161D28" stroke="#2B3948" stroke-width="1.2"/>
+  <text x="506" y="323" fill="#E8EEF5" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="12.5" font-weight="700">Activity · Recent runs</text>
+  <text x="756" y="323" fill="#38BDF8" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="10" font-weight="600" text-anchor="end">Clear</text>
 
   <!-- Run History Card 1 -->
-  <rect x="492" y="330" width="256" height="72" rx="12" fill="#141A20" stroke="#2C3540" stroke-width="1"/>
-  <text x="506" y="352" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="600">38 uploaded · 4 already there</text>
-  <text x="506" y="370" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="9.5">Phone · DCIM · alex@example.com</text>
-  <text x="506" y="385" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="9.5">4.78 GB · Dec 4, 2:15 PM</text>
+  <rect x="502" y="335" width="256" height="74" rx="12" fill="#1D2634" stroke="#2BC09F" stroke-opacity="0.35" stroke-width="1"/>
+  <circle cx="516" cy="353" r="4" fill="#2BC09F"/>
+  <text x="526" y="357" fill="#9BF2DD" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="10.8" font-weight="600">38 uploaded · 4 already there</text>
+  <text x="514" y="375" fill="#E8EEF5" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="9.5">Phone · DCIM · alex@example.com</text>
+  <text x="514" y="392" fill="#9FB0C2" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="9">4.78 GB · Dec 4, 2:15 PM</text>
 
   <!-- Run History Card 2 -->
-  <rect x="492" y="412" width="256" height="72" rx="12" fill="#141A20" stroke="#2C3540" stroke-width="1"/>
-  <text x="506" y="434" fill="#F28B82" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="600">12 uploaded · 2 failed · 4 cancelled</text>
-  <text x="506" y="452" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="9.5">DJI Osmo Action 4 · 2 accounts</text>
-  <text x="506" y="467" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="9.5">3.20 GB · Dec 3, 6:40 PM</text>
+  <rect x="502" y="418" width="256" height="74" rx="12" fill="#1D2634" stroke="#7F2D2A" stroke-opacity="0.7" stroke-width="1"/>
+  <circle cx="516" cy="436" r="4" fill="#F28B82"/>
+  <text x="526" y="440" fill="#F28B82" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="10.5" font-weight="600">12 uploaded · 2 failed · 4 cancelled</text>
+  <text x="514" y="458" fill="#E8EEF5" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="9.5">DJI Action 4 · 2 target accounts</text>
+  <text x="514" y="475" fill="#9FB0C2" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="9">3.20 GB · Dec 3, 6:40 PM</text>
 </svg>

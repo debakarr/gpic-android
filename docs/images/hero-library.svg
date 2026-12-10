@@ -1,365 +1,559 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 640" width="1200" height="640" role="img" aria-label="GPic Android v2.0.0 showcase: Full-screen Media Viewer, Date-grouped Library Grid with Pinned Upload Status Bar, and Single-Bar Multi-Select Mode">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 640" width="1200" height="640" role="img" aria-label="GPic Android v2.1.0 showcase: Full-screen Media Viewer, Material 3 Expressive Library with Pinned Upload Telemetry Hero Card, and Single-Bar Multi-Select Mode">
   <defs>
+    <!-- Ambient Showcase Canvas -->
     <linearGradient id="canvas-bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#090D12"/>
-      <stop offset="50%" stop-color="#0E1520"/>
-      <stop offset="100%" stop-color="#09161A"/>
+      <stop offset="0%" stop-color="#070B11"/>
+      <stop offset="50%" stop-color="#0E131B"/>
+      <stop offset="100%" stop-color="#08151A"/>
     </linearGradient>
-    <radialGradient id="glow-l" cx="22%" cy="32%" r="42%">
-      <stop offset="0%" stop-color="#2B2E83" stop-opacity="0.38"/>
-      <stop offset="100%" stop-color="#2B2E83" stop-opacity="0"/>
+    <radialGradient id="glow-l" cx="22%" cy="30%" r="44%">
+      <stop offset="0%" stop-color="#2F2E7A" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#2F2E7A" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="glow-r" cx="80%" cy="68%" r="42%">
-      <stop offset="0%" stop-color="#0E9F9A" stop-opacity="0.30"/>
+    <radialGradient id="glow-r" cx="80%" cy="68%" r="44%">
+      <stop offset="0%" stop-color="#0E9F9A" stop-opacity="0.32"/>
       <stop offset="100%" stop-color="#0E9F9A" stop-opacity="0"/>
     </radialGradient>
+    <radialGradient id="glow-c" cx="50%" cy="24%" r="36%">
+      <stop offset="0%" stop-color="#167DBB" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#167DBB" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Brand Expressive Gradients -->
+    <linearGradient id="brand-progress" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#4F5BD5"/>
+      <stop offset="52%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#2BC09F"/>
+    </linearGradient>
+    <linearGradient id="brand-cta" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4F5BD5"/>
+      <stop offset="52%" stop-color="#167DBB"/>
+      <stop offset="100%" stop-color="#2BC09F"/>
+    </linearGradient>
+    <linearGradient id="brand-icon" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2F2E7A"/>
+      <stop offset="52%" stop-color="#167DBB"/>
+      <stop offset="100%" stop-color="#0E9F9A"/>
+    </linearGradient>
+
+    <!-- Hardware Bezel & Shadow -->
     <linearGradient id="bezel" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#3A4654"/>
-      <stop offset="100%" stop-color="#1E2630"/>
+      <stop offset="0%" stop-color="#3B495C"/>
+      <stop offset="50%" stop-color="#242F3D"/>
+      <stop offset="100%" stop-color="#18202B"/>
     </linearGradient>
     <filter id="shadow" x="-12%" y="-8%" width="124%" height="120%">
-      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#000000" flood-opacity="0.58"/>
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#000000" flood-opacity="0.62"/>
     </filter>
-    <linearGradient id="sky1" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#1D4ED8"/>
-      <stop offset="60%" stop-color="#38BDF8"/>
-      <stop offset="100%" stop-color="#FDBA74"/>
+    <filter id="fab-shadow" x="-20%" y="-20%" width="140%" height="160%">
+      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#000000" flood-opacity="0.52"/>
+    </filter>
+
+    <!-- Adventure Media Thumbnail Palettes -->
+    <linearGradient id="sc1" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1E3A8A"/>
+      <stop offset="52%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#FDE68A"/>
     </linearGradient>
-    <linearGradient id="sky2" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#312E81"/>
-      <stop offset="55%" stop-color="#9333EA"/>
-      <stop offset="100%" stop-color="#F97316"/>
+    <linearGradient id="sc2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2F2E7A"/>
+      <stop offset="50%" stop-color="#7C3AED"/>
+      <stop offset="100%" stop-color="#FB923C"/>
     </linearGradient>
-    <linearGradient id="sky3" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#065F46"/>
-      <stop offset="55%" stop-color="#0D9488"/>
-      <stop offset="100%" stop-color="#0F172A"/>
+    <linearGradient id="sc3" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#064E3B"/>
+      <stop offset="55%" stop-color="#0E9F9A"/>
+      <stop offset="100%" stop-color="#0B1922"/>
     </linearGradient>
-    <linearGradient id="sky4" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0F172A"/>
-      <stop offset="55%" stop-color="#1E3A5F"/>
-      <stop offset="100%" stop-color="#0284C7"/>
+    <linearGradient id="sc4" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B192C"/>
+      <stop offset="52%" stop-color="#167DBB"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
     </linearGradient>
-    <linearGradient id="sky5" x1="0%" y1="0%" x2="0%" y2="100%">
+    <linearGradient id="sc5" x1="0%" y1="0%" x2="0%" y2="100%">
       <stop offset="0%" stop-color="#7C2D12"/>
-      <stop offset="55%" stop-color="#EA580C"/>
-      <stop offset="100%" stop-color="#FDE047"/>
+      <stop offset="52%" stop-color="#EA580C"/>
+      <stop offset="100%" stop-color="#FCD34D"/>
     </linearGradient>
-    <linearGradient id="sky6" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1E293B"/>
-      <stop offset="100%" stop-color="#334155"/>
+    <linearGradient id="sc6" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#132238"/>
+      <stop offset="55%" stop-color="#234263"/>
+      <stop offset="100%" stop-color="#2BC09F"/>
     </linearGradient>
     <linearGradient id="viewer-photo" x1="0%" y1="0%" x2="0%" y2="100%">
       <stop offset="0%" stop-color="#1E1B4B"/>
-      <stop offset="38%" stop-color="#4338CA"/>
-      <stop offset="68%" stop-color="#EC4899"/>
+      <stop offset="40%" stop-color="#4F5BD5"/>
+      <stop offset="72%" stop-color="#EC4899"/>
       <stop offset="100%" stop-color="#F59E0B"/>
     </linearGradient>
+
+    <!-- Phone Screen Clips -->
     <clipPath id="phone-left-clip"><rect x="64" y="68" width="292" height="520" rx="26"/></clipPath>
     <clipPath id="phone-mid-clip"><rect x="434" y="34" width="332" height="572" rx="30"/></clipPath>
     <clipPath id="phone-right-clip"><rect x="844" y="68" width="292" height="520" rx="26"/></clipPath>
+
+    <!-- Center Grid Tile Clips (12dp rounded corners, 6dp gutters) -->
+    <clipPath id="mt1"><rect x="446" y="246" width="98" height="86" rx="12"/></clipPath>
+    <clipPath id="mt2"><rect x="550" y="246" width="98" height="86" rx="12"/></clipPath>
+    <clipPath id="mt3"><rect x="654" y="246" width="98" height="86" rx="12"/></clipPath>
+    <clipPath id="mt4"><rect x="446" y="338" width="98" height="86" rx="12"/></clipPath>
+    <clipPath id="mt5"><rect x="550" y="338" width="98" height="86" rx="12"/></clipPath>
+    <clipPath id="mt6"><rect x="654" y="338" width="98" height="86" rx="12"/></clipPath>
+    <clipPath id="mt7"><rect x="446" y="454" width="98" height="72" rx="12"/></clipPath>
+    <clipPath id="mt8"><rect x="550" y="454" width="98" height="72" rx="12"/></clipPath>
+    <clipPath id="mt9"><rect x="654" y="454" width="98" height="72" rx="12"/></clipPath>
+
+    <!-- Right Phone Selection Grid Tile Clips -->
+    <clipPath id="rt1"><rect x="856" y="220" width="85" height="82" rx="11"/></clipPath>
+    <clipPath id="rt2"><rect x="947" y="220" width="85" height="82" rx="11"/></clipPath>
+    <clipPath id="rt3"><rect x="1038" y="220" width="85" height="82" rx="11"/></clipPath>
+    <clipPath id="rt4"><rect x="856" y="332" width="85" height="82" rx="11"/></clipPath>
+    <clipPath id="rt5"><rect x="947" y="332" width="85" height="82" rx="11"/></clipPath>
+    <clipPath id="rt6"><rect x="1038" y="332" width="85" height="82" rx="11"/></clipPath>
   </defs>
 
   <!-- Showcase Backdrop -->
   <rect width="1200" height="640" rx="18" fill="url(#canvas-bg)"/>
   <rect width="1200" height="640" rx="18" fill="url(#glow-l)"/>
   <rect width="1200" height="640" rx="18" fill="url(#glow-r)"/>
-  <rect x="1" y="1" width="1198" height="638" rx="17" fill="none" stroke="#253140" stroke-width="1.5"/>
+  <rect width="1200" height="640" rx="18" fill="url(#glow-c)"/>
+  <rect x="1" y="1" width="1198" height="638" rx="17" fill="none" stroke="#253244" stroke-width="1.5"/>
 
   <!-- ==================== LEFT PHONE: FULL-SCREEN VIEWER ==================== -->
   <g filter="url(#shadow)">
-    <rect x="56" y="60" width="308" height="536" rx="32" fill="#141A20" stroke="url(#bezel)" stroke-width="2"/>
+    <rect x="56" y="60" width="308" height="536" rx="32" fill="#121822" stroke="url(#bezel)" stroke-width="2"/>
     <g clip-path="url(#phone-left-clip)">
-      <rect x="64" y="68" width="292" height="520" fill="#000000"/>
-      <!-- ContentScale.Fit media frame (letterboxed cleanly) -->
+      <rect x="64" y="68" width="292" height="520" fill="#06090E"/>
+
+      <!-- ContentScale.Fit media frame -->
       <rect x="64" y="176" width="292" height="218" fill="url(#viewer-photo)"/>
-      <circle cx="258" cy="238" r="24" fill="#FDE68A" opacity="0.9"/>
-      <path d="M64 334 L138 258 L198 308 L262 246 L356 322 L356 394 L64 394 Z" fill="#0F172A" opacity="0.88"/>
-      <path d="M64 358 L126 308 L190 344 L276 290 L356 350 L356 394 L64 394 Z" fill="#090D16"/>
+      <circle cx="258" cy="234" r="24" fill="#FDE68A" fill-opacity="0.92"/>
+      <path d="M64 334 L138 258 L198 308 L262 246 L356 322 L356 394 L64 394 Z" fill="#0E131B" fill-opacity="0.86"/>
+      <path d="M64 358 L126 308 L190 344 L276 290 L356 350 L356 394 L64 394 Z" fill="#070B11"/>
 
       <!-- Status bar -->
-      <text x="82" y="88" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600">9:41</text>
-      <circle cx="210" cy="84" r="5" fill="#0B0F14" stroke="#2C3540" stroke-width="1"/>
-      <rect x="318" y="80" width="18" height="8" rx="2" fill="none" stroke="#E8EAED" stroke-width="1"/>
-      <rect x="320" y="82" width="13" height="4" rx="1" fill="#E8EAED"/>
+      <text x="82" y="88" fill="#E8EEF5" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="10" font-weight="600">9:41</text>
+      <circle cx="210" cy="84" r="5" fill="#090D14" stroke="#2B3948" stroke-width="1"/>
+      <text x="308" y="88" fill="#E8EEF5" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="8.5" font-weight="600" text-anchor="end">5G</text>
+      <rect x="316" y="80" width="18" height="8" rx="2" fill="none" stroke="#E8EEF5" stroke-width="1"/>
+      <rect x="318" y="82" width="13" height="4" rx="1" fill="#E8EEF5"/>
 
-      <!-- ViewerTopBar (✕, 12 / 148, Share, Info) -->
-      <rect x="64" y="96" width="292" height="44" fill="#000000" fill-opacity="0.72"/>
-      <text x="82" y="123" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="14" font-weight="600">✕</text>
-      <text x="110" y="123" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="600">12 / 148</text>
+      <!-- ViewerTopBar -->
+      <rect x="64" y="96" width="292" height="44" fill="#0A0F16" fill-opacity="0.78"/>
+      <line x1="64" y1="140" x2="356" y2="140" stroke="#2B3948" stroke-opacity="0.5" stroke-width="1"/>
+      <path d="M80 113 L89 122 M89 113 L80 122" stroke="#E8EEF5" stroke-width="1.6" stroke-linecap="round"/>
+      <text x="108" y="122" fill="#E8EEF5" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="12" font-weight="600">12 / 124</text>
       <!-- Share icon -->
-      <circle cx="292" cy="118" r="2.2" fill="#FFFFFF"/>
-      <circle cx="301" cy="113" r="2.2" fill="#FFFFFF"/>
-      <circle cx="301" cy="123" r="2.2" fill="#FFFFFF"/>
-      <line x1="294" y1="117" x2="299" y2="114" stroke="#FFFFFF" stroke-width="1.3"/>
-      <line x1="294" y1="119" x2="299" y2="122" stroke="#FFFFFF" stroke-width="1.3"/>
+      <circle cx="292" cy="118" r="2.1" fill="#E8EEF5"/>
+      <circle cx="301" cy="113" r="2.1" fill="#E8EEF5"/>
+      <circle cx="301" cy="123" r="2.1" fill="#E8EEF5"/>
+      <line x1="294" y1="117" x2="299" y2="114" stroke="#E8EEF5" stroke-width="1.3"/>
+      <line x1="294" y1="119" x2="299" y2="122" stroke="#E8EEF5" stroke-width="1.3"/>
       <!-- Info icon -->
-      <circle cx="330" cy="118" r="8" fill="none" stroke="#FFFFFF" stroke-width="1.4"/>
-      <text x="330" y="121.5" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="700" text-anchor="middle">i</text>
+      <circle cx="330" cy="118" r="8" fill="none" stroke="#E8EEF5" stroke-width="1.4"/>
+      <text x="330" y="121.5" fill="#E8EEF5" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="10" font-weight="700" text-anchor="middle">i</text>
 
-      <!-- Swipe-down-to-dismiss subtle hint -->
-      <rect x="134" y="148" width="152" height="20" rx="10" fill="#1A2128" fill-opacity="0.82"/>
-      <text x="210" y="161" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="8.5" text-anchor="middle">Swipe down to dismiss</text>
+      <!-- Verified GPS & Synced pill -->
+      <rect x="122" y="148" width="176" height="20" rx="10" fill="#10342F" stroke="#2BC09F" stroke-opacity="0.45" stroke-width="0.9"/>
+      <circle cx="134" cy="158" r="3.5" fill="#2BC09F"/>
+      <text x="215" y="161.5" fill="#9BF2DD" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="8.5" font-weight="600" text-anchor="middle">Backed up · Original GPS intact</text>
 
-      <!-- Center Pause button on playing video -->
-      <circle cx="210" cy="285" r="24" fill="#000000" fill-opacity="0.6"/>
+      <!-- Center Pause button -->
+      <circle cx="210" cy="285" r="23" fill="#0B1118" fill-opacity="0.68" stroke="#FFFFFF" stroke-opacity="0.2" stroke-width="1"/>
       <rect x="202" y="275" width="5" height="20" rx="1.5" fill="#FFFFFF"/>
       <rect x="213" y="275" width="5" height="20" rx="1.5" fill="#FFFFFF"/>
 
-      <!-- ViewerBottomBar: scrubber + 3 safe actions above gesture bar -->
-      <rect x="64" y="454" width="292" height="134" fill="#000000" fill-opacity="0.82"/>
+      <!-- ViewerBottomBar -->
+      <rect x="64" y="454" width="292" height="134" fill="#0E131B" fill-opacity="0.9"/>
+      <line x1="64" y1="454" x2="356" y2="454" stroke="#2B3948" stroke-opacity="0.65" stroke-width="1"/>
       <!-- Video scrubber row -->
-      <text x="78" y="478" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600">❚❚</text>
-      <text x="96" y="478" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="9">0:18</text>
-      <rect x="122" y="473" width="160" height="3.5" rx="2" fill="#FFFFFF" fill-opacity="0.3"/>
-      <rect x="122" y="473" width="58" height="3.5" rx="2" fill="#FFFFFF"/>
-      <circle cx="180" cy="474.7" r="4.5" fill="#FFFFFF"/>
-      <text x="290" y="478" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="9">1:24</text>
-      <text x="328" y="478" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="11">🔊</text>
+      <rect x="78" y="470" width="3" height="9" rx="1" fill="#E8EEF5"/>
+      <rect x="83" y="470" width="3" height="9" rx="1" fill="#E8EEF5"/>
+      <text x="95" y="478" fill="#E8EEF5" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="8.5">0:18</text>
+      <rect x="124" y="473" width="154" height="4" rx="2" fill="#2B3948"/>
+      <rect x="124" y="473" width="60" height="4" rx="2" fill="url(#brand-progress)"/>
+      <circle cx="184" cy="475" r="4.5" fill="#FFFFFF"/>
+      <text x="286" y="478" fill="#9FB0C2" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="8.5">1:24</text>
+      <!-- Speaker vector icon -->
+      <path d="M326 473 h3 l4 -3.5 v11 l-4 -3.5 h-3 z" fill="#E8EEF5"/>
+      <path d="M336 472.5 a4 4 0 0 1 0 5" fill="none" stroke="#E8EEF5" stroke-width="1.2" stroke-linecap="round"/>
 
-      <!-- 3-button safe row: Upload / Delete / Add to album -->
-      <g font-family="Inter, system-ui, sans-serif" font-size="9.5" fill="#FFFFFF" text-anchor="middle">
-        <path d="M114 514 a5 5 0 0 1 9 -2 a4 4 0 0 1 5 4 h-14 z" fill="none" stroke="#FFFFFF" stroke-width="1.4"/>
-        <text x="119" y="534">Upload</text>
+      <!-- 3-button safe row -->
+      <g font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="9.5" fill="#E8EEF5" text-anchor="middle">
+        <path d="M111 515 a5 5 0 0 1 9 -2 a4 4 0 0 1 5 4 h-14 z" fill="none" stroke="#38BDF8" stroke-width="1.5"/>
+        <text x="118" y="535" font-weight="500">Upload</text>
 
-        <rect x="204" y="505" width="12" height="14" rx="1.5" fill="none" stroke="#FFFFFF" stroke-width="1.4"/>
-        <line x1="201" y1="505" x2="219" y2="505" stroke="#FFFFFF" stroke-width="1.4"/>
-        <text x="210" y="534">Delete</text>
+        <rect x="204" y="505" width="12" height="14" rx="1.5" fill="none" stroke="#E8EEF5" stroke-width="1.4"/>
+        <line x1="201" y1="505" x2="219" y2="505" stroke="#E8EEF5" stroke-width="1.4"/>
+        <text x="210" y="535" font-weight="500">Delete</text>
 
-        <rect x="294" y="505" width="14" height="14" rx="2" fill="none" stroke="#FFFFFF" stroke-width="1.4"/>
-        <text x="301" y="534">Add to album</text>
+        <rect x="294" y="505" width="14" height="14" rx="2.5" fill="none" stroke="#2BC09F" stroke-width="1.4"/>
+        <line x1="298" y1="512" x2="304" y2="512" stroke="#2BC09F" stroke-width="1.3"/>
+        <line x1="301" y1="509" x2="301" y2="515" stroke="#2BC09F" stroke-width="1.3"/>
+        <text x="301" y="535" font-weight="500">Album</text>
       </g>
-      <!-- System navigation bar clearance -->
-      <rect x="172" y="574" width="76" height="4" rx="2" fill="#5F6368"/>
+      <rect x="172" y="574" width="76" height="4" rx="2" fill="#425466"/>
     </g>
   </g>
 
-  <!-- ==================== RIGHT PHONE: LIBRARY SELECTION MODE (SINGLE SELECTION BAR) ==================== -->
+  <!-- ==================== RIGHT PHONE: LIBRARY SELECTION MODE ==================== -->
   <g filter="url(#shadow)">
-    <rect x="836" y="60" width="308" height="536" rx="32" fill="#141A20" stroke="url(#bezel)" stroke-width="2"/>
+    <rect x="836" y="60" width="308" height="536" rx="32" fill="#121822" stroke="url(#bezel)" stroke-width="2"/>
     <g clip-path="url(#phone-right-clip)">
-      <rect x="844" y="68" width="292" height="520" fill="#0F1419"/>
+      <rect x="844" y="68" width="292" height="520" fill="#0E131B"/>
 
       <!-- Status bar -->
-      <text x="862" y="88" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600">9:41</text>
-      <circle cx="990" cy="84" r="5" fill="#0B0F14" stroke="#2C3540" stroke-width="1"/>
-      <rect x="1098" y="80" width="18" height="8" rx="2" fill="none" stroke="#E8EAED" stroke-width="1"/>
-      <rect x="1100" y="82" width="13" height="4" rx="1" fill="#E8EAED"/>
+      <text x="862" y="88" fill="#E8EEF5" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="10" font-weight="600">9:41</text>
+      <circle cx="990" cy="84" r="5" fill="#090D14" stroke="#2B3948" stroke-width="1"/>
+      <text x="1088" y="88" fill="#E8EEF5" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="8.5" font-weight="600" text-anchor="end">5G</text>
+      <rect x="1096" y="80" width="18" height="8" rx="2" fill="none" stroke="#E8EEF5" stroke-width="1"/>
+      <rect x="1098" y="82" width="13" height="4" rx="1" fill="#E8EEF5"/>
 
-      <!-- Contextual Selection TopAppBar (selected count + total size) -->
-      <rect x="844" y="96" width="292" height="46" fill="#141A20"/>
-      <text x="862" y="124" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="14" font-weight="600">✕</text>
-      <text x="888" y="124" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="13.5" font-weight="700">3 selected · 42.3 MB</text>
-      <text x="1120" y="124" fill="#4285F4" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="600" text-anchor="end">Select all</text>
+      <!-- Contextual Selection TopAppBar -->
+      <rect x="844" y="96" width="292" height="44" fill="#161D28"/>
+      <line x1="844" y1="140" x2="1136" y2="140" stroke="#2B3948" stroke-width="1"/>
+      <path d="M860 113 L869 122 M869 113 L860 122" stroke="#E8EEF5" stroke-width="1.6" stroke-linecap="round"/>
+      <text x="884" y="122" fill="#E8EEF5" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="12.5" font-weight="700">3 selected · 42.3 MB</text>
+      <text x="1122" y="122" fill="#38BDF8" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="10" font-weight="600" text-anchor="end">Select all</text>
 
       <!-- CompactSourceBar + TypeFilterRow -->
-      <text x="860" y="158" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="600">Phone · DCIM</text>
-      <text x="1120" y="158" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="9.5" text-anchor="end">148 · 4.8 GB ⌄</text>
-      <g font-family="Inter, system-ui, sans-serif" font-size="9" font-weight="600">
-        <rect x="858" y="168" width="38" height="20" rx="10" fill="#222A33" stroke="#2C3540" stroke-width="1"/>
-        <text x="877" y="181" fill="#E8EAED" text-anchor="middle">All</text>
-        <rect x="902" y="168" width="58" height="20" rx="10" fill="#1B3A6B"/>
-        <text x="931" y="181" fill="#D2E3FC" text-anchor="middle">✓ Photos</text>
-        <rect x="966" y="168" width="48" height="20" rx="10" fill="#1B3A6B"/>
-        <text x="990" y="181" fill="#D2E3FC" text-anchor="middle">✓ RAW</text>
-        <rect x="1020" y="168" width="58" height="20" rx="10" fill="#1B3A6B"/>
-        <text x="1049" y="181" fill="#D2E3FC" text-anchor="middle">✓ Videos</text>
-      </g>
-
-      <!-- Date Header: Today with day-level Deselect toggle -->
-      <text x="858" y="210" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700">Today</text>
-      <text x="1064" y="210" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="9.5" text-anchor="end">3</text>
-      <text x="1120" y="210" fill="#4285F4" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" text-anchor="end">Deselect</text>
-
-      <!-- Selected 3 tiles -->
-      <rect x="858" y="218" width="85" height="85" rx="6" fill="url(#sky1)" stroke="#4285F4" stroke-width="2"/>
-      <rect x="858" y="218" width="85" height="85" rx="6" fill="#000000" fill-opacity="0.28"/>
-      <circle cx="870" cy="230" r="8" fill="#4285F4" stroke="#FFFFFF" stroke-width="1.3"/>
-      <text x="870" y="233.5" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="9" font-weight="700" text-anchor="middle">✓</text>
-
-      <rect x="948" y="218" width="85" height="85" rx="6" fill="url(#sky2)" stroke="#4285F4" stroke-width="2"/>
-      <rect x="948" y="218" width="85" height="85" rx="6" fill="#000000" fill-opacity="0.28"/>
-      <circle cx="960" cy="230" r="8" fill="#4285F4" stroke="#FFFFFF" stroke-width="1.3"/>
-      <text x="960" y="233.5" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="9" font-weight="700" text-anchor="middle">✓</text>
-
-      <rect x="1038" y="218" width="85" height="85" rx="6" fill="url(#sky3)" stroke="#4285F4" stroke-width="2"/>
-      <rect x="1038" y="218" width="85" height="85" rx="6" fill="#000000" fill-opacity="0.28"/>
-      <circle cx="1050" cy="230" r="8" fill="#4285F4" stroke="#FFFFFF" stroke-width="1.3"/>
-      <text x="1050" y="233.5" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="9" font-weight="700" text-anchor="middle">✓</text>
-
-      <!-- Date Header: Yesterday with day-level Select toggle -->
-      <text x="858" y="325" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700">Yesterday</text>
-      <text x="1076" y="325" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="9.5" text-anchor="end">18</text>
-      <text x="1120" y="325" fill="#4285F4" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" text-anchor="end">Select</text>
-
-      <!-- Unselected tiles -->
-      <rect x="858" y="333" width="85" height="85" rx="6" fill="url(#sky4)"/>
-      <circle cx="870" cy="345" r="7.5" fill="#0F1419" fill-opacity="0.45" stroke="#FFFFFF" stroke-width="1.2"/>
-      <rect x="948" y="333" width="85" height="85" rx="6" fill="url(#sky5)"/>
-      <circle cx="960" cy="345" r="7.5" fill="#0F1419" fill-opacity="0.45" stroke="#FFFFFF" stroke-width="1.2"/>
-      <rect x="1038" y="333" width="85" height="85" rx="6" fill="url(#sky6)"/>
-      <circle cx="1050" cy="345" r="7.5" fill="#0F1419" fill-opacity="0.45" stroke="#FFFFFF" stroke-width="1.2"/>
-
-      <!-- Row 2 partial -->
-      <rect x="858" y="423" width="85" height="58" rx="6" fill="url(#sky2)" opacity="0.78"/>
-      <rect x="948" y="423" width="85" height="58" rx="6" fill="url(#sky1)" opacity="0.78"/>
-      <rect x="1038" y="423" width="85" height="58" rx="6" fill="url(#sky3)" opacity="0.78"/>
-
-      <!-- SINGLE SelectionBottomBar REPLACING 4-TAB BOTTOM NAV + PINNED STATUS BAR -->
-      <rect x="844" y="476" width="292" height="56" fill="#1A2128"/>
-      <line x1="844" y1="476" x2="1136" y2="476" stroke="#2C3540" stroke-width="1"/>
-      <g font-family="Inter, system-ui, sans-serif" font-size="9" text-anchor="middle">
-        <!-- Upload -->
-        <path d="M878 497 a5 5 0 0 1 9 -2 a4 4 0 0 1 5 4 h-14 z" fill="none" stroke="#4285F4" stroke-width="1.5"/>
-        <text x="883" y="516" fill="#4285F4" font-weight="600">Upload</text>
-        <!-- Retry -->
-        <path d="M951 495 a5.5 5.5 0 1 1 5 5" fill="none" stroke="#BDC1C6" stroke-width="1.5" stroke-linecap="round"/>
-        <text x="955" y="516" fill="#BDC1C6">Retry</text>
-        <!-- Delete -->
-        <rect x="1021" y="490" width="10" height="12" rx="1.5" fill="none" stroke="#F28B82" stroke-width="1.5"/>
-        <line x1="1019" y1="490" x2="1033" y2="490" stroke="#F28B82" stroke-width="1.5"/>
-        <text x="1026" y="516" fill="#F28B82" font-weight="600">Delete</text>
-        <!-- Album -->
-        <rect x="1091" y="490" width="12" height="12" rx="2" fill="none" stroke="#4285F4" stroke-width="1.5"/>
-        <text x="1097" y="516" fill="#4285F4" font-weight="600">Album</text>
-      </g>
-
-      <!-- PinnedUploadStatusBar (directly under SelectionBottomBar, NO AppBottomBar!) -->
-      <rect x="844" y="532" width="292" height="56" fill="#222A33"/>
-      <line x1="844" y1="532" x2="1136" y2="532" stroke="#2C3540" stroke-width="1"/>
-      <circle cx="864" cy="552" r="7" fill="#1B3A6B"/>
-      <path d="M864 548 L867.5 552.5 H865.5 V555 H862.5 V552.5 H860.5 Z" fill="#4285F4"/>
-      <text x="878" y="555" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="9.5" font-weight="600">Uploading 42 of 230 · 34% · 3.1 MB/s</text>
-      <text x="1120" y="555" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="11" text-anchor="end">⌃</text>
-      <rect x="844" y="570" width="292" height="3" fill="#2C3540"/>
-      <rect x="844" y="570" width="102" height="3" fill="#4285F4"/>
-      <rect x="952" y="579" width="76" height="4" rx="2" fill="#5F6368"/>
-    </g>
-  </g>
-
-  <!-- ==================== CENTER PROMINENT PHONE: LIBRARY GRID ==================== -->
-  <g filter="url(#shadow)">
-    <rect x="425" y="25" width="350" height="590" rx="36" fill="#141A20" stroke="url(#bezel)" stroke-width="2.4"/>
-    <g clip-path="url(#phone-mid-clip)">
-      <rect x="434" y="34" width="332" height="572" fill="#0F1419"/>
-
-      <!-- Status bar -->
-      <text x="456" y="55" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="600">9:41</text>
-      <circle cx="600" cy="51" r="5.5" fill="#0B0F14" stroke="#2C3540" stroke-width="1"/>
-      <rect x="726" y="47" width="19" height="8.5" rx="2" fill="none" stroke="#E8EAED" stroke-width="1"/>
-      <rect x="728" y="49" width="14" height="4.5" rx="1" fill="#E8EAED"/>
-
-      <!-- Clean Single-Row TopAppBar with compact avatar-only Account button -->
-      <text x="452" y="88" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="19" font-weight="700">Library</text>
-      <!-- Avatar-only account button (30dp circle) -->
-      <circle cx="614" cy="82" r="13" fill="#4285F4"/>
-      <text x="614" y="86" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="700" text-anchor="middle">A</text>
-      <!-- Sources, Albums (badge 3), Video editor -->
-      <rect x="638" y="69" width="28" height="26" rx="8" fill="#1A2128"/>
-      <path d="M645 77 h5 l2 2 h7 v9 h-14 z" fill="none" stroke="#E8EAED" stroke-width="1.4"/>
-      <rect x="674" y="69" width="28" height="26" rx="8" fill="#1A2128"/>
-      <rect x="681" y="76" width="14" height="12" rx="2" fill="none" stroke="#E8EAED" stroke-width="1.4"/>
-      <circle cx="699" cy="72" r="6" fill="#4285F4"/>
-      <text x="699" y="75" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="8" font-weight="700" text-anchor="middle">3</text>
-      <rect x="710" y="69" width="28" height="26" rx="8" fill="#1A2128"/>
-      <polygon points="720,76 730,82 720,88" fill="#E8EAED"/>
-
-      <!-- CompactSourceBar -->
-      <path d="M452 108 h5 l2 2 h6 v8 h-13 z" fill="#4285F4"/>
-      <text x="470" y="117" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600">Phone · DCIM</text>
-      <text x="734" y="117" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="10" text-anchor="end">230 · 4.8 GB</text>
-      <text x="746" y="117" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="11" text-anchor="end">⌄</text>
-
-      <!-- TypeFilterRow -->
-      <g font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600">
-        <rect x="450" y="128" width="44" height="22" rx="11" fill="#222A33" stroke="#2C3540" stroke-width="1"/>
-        <text x="472" y="142.5" fill="#E8EAED" text-anchor="middle">All</text>
-        <rect x="500" y="128" width="66" height="22" rx="11" fill="#1B3A6B"/>
-        <text x="533" y="142.5" fill="#D2E3FC" text-anchor="middle">✓ Photos</text>
-        <rect x="572" y="128" width="52" height="22" rx="11" fill="#1B3A6B"/>
-        <text x="598" y="142.5" fill="#D2E3FC" text-anchor="middle">✓ RAW</text>
-        <rect x="630" y="128" width="66" height="22" rx="11" fill="#1B3A6B"/>
-        <text x="663" y="142.5" fill="#D2E3FC" text-anchor="middle">✓ Videos</text>
+      <text x="858" y="158" fill="#E8EEF5" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="10" font-weight="600">Phone · DCIM</text>
+      <text x="1122" y="158" fill="#9FB0C2" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="9" text-anchor="end">124 · 4.8 GB</text>
+      <g font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="8.8" font-weight="600">
+        <rect x="856" y="168" width="38" height="21" rx="10.5" fill="#161D28" stroke="#2B3948" stroke-width="1"/>
+        <text x="875" y="181.5" fill="#E8EEF5" text-anchor="middle">All</text>
+        <rect x="900" y="168" width="58" height="21" rx="10.5" fill="#1C2D4F" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="0.9"/>
+        <text x="929" y="181.5" fill="#D6EEFF" text-anchor="middle">Photos</text>
+        <rect x="964" y="168" width="46" height="21" rx="10.5" fill="#1C2D4F" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="0.9"/>
+        <text x="987" y="181.5" fill="#D6EEFF" text-anchor="middle">RAW</text>
+        <rect x="1016" y="168" width="58" height="21" rx="10.5" fill="#1C2D4F" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="0.9"/>
+        <text x="1045" y="181.5" fill="#D6EEFF" text-anchor="middle">Videos</text>
       </g>
 
       <!-- Date Header: Today -->
-      <text x="450" y="172" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700">Today</text>
-      <text x="748" y="172" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="10" text-anchor="end">6</text>
+      <text x="856" y="211" fill="#E8EEF5" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="11" font-weight="700">Today</text>
+      <text x="892" y="211" fill="#9FB0C2" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="9.5">· 3 items</text>
+      <text x="1122" y="211" fill="#38BDF8" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="9.8" font-weight="600" text-anchor="end">Deselect</text>
 
-      <!-- 3x2 Grid for Today -->
-      <rect x="448" y="180" width="98" height="92" rx="8" fill="url(#sky1)"/>
-      <path d="M448 248 L476 214 L504 238 L526 220 L546 242 L546 272 L448 272 Z" fill="#0F172A" opacity="0.72"/>
-      <rect x="498" y="250" width="42" height="16" rx="6" fill="#000000" fill-opacity="0.65"/>
-      <text x="519" y="261.5" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="9" font-weight="600" text-anchor="middle">▶ 0:42</text>
-      <circle cx="534" cy="192" r="8" fill="#4285F4"/>
-      <text x="534" y="195" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="9" font-weight="700" text-anchor="middle">✓</text>
+      <!-- Selected 3 tiles (rx=11, 6px gutters, sapphire ring) -->
+      <g clip-path="url(#rt1)">
+        <rect x="856" y="220" width="85" height="82" fill="url(#sc1)"/>
+        <path d="M856 278 L882 248 L910 268 L941 246 L941 302 L856 302 Z" fill="#0E1729" fill-opacity="0.72"/>
+        <rect x="856" y="220" width="85" height="82" fill="#000000" fill-opacity="0.28"/>
+      </g>
+      <rect x="856" y="220" width="85" height="82" rx="11" fill="none" stroke="#38BDF8" stroke-width="2"/>
+      <circle cx="869" cy="233" r="8" fill="#38BDF8" stroke="#FFFFFF" stroke-width="1.3"/>
+      <path d="M865.5 233 l2.3 2.5 l4.7 -5" fill="none" stroke="#052033" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="862" y="281" width="54" height="15" rx="5" fill="#0B1118" fill-opacity="0.78" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="0.6"/>
+      <text x="889" y="291.5" fill="#FFFFFF" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="7.5" font-weight="700" text-anchor="middle">VIDEO 0:42</text>
 
-      <rect x="551" y="180" width="98" height="92" rx="8" fill="url(#sky2)"/>
-      <circle cx="622" cy="204" r="11" fill="#FDE68A" opacity="0.9"/>
-      <path d="M551 250 L584 220 L616 242 L649 226 L649 272 L551 272 Z" fill="#1E1B4B" opacity="0.82"/>
-      <circle cx="637" cy="192" r="8" fill="#34A853"/>
-      <text x="637" y="195" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="9" font-weight="700" text-anchor="middle">✓</text>
+      <g clip-path="url(#rt2)">
+        <rect x="947" y="220" width="85" height="82" fill="url(#sc2)"/>
+        <circle cx="1008" cy="242" r="10" fill="#FDE68A" fill-opacity="0.88"/>
+        <path d="M947 280 L976 252 L1006 272 L1032 254 L1032 302 L947 302 Z" fill="#1B163A" fill-opacity="0.82"/>
+        <rect x="947" y="220" width="85" height="82" fill="#000000" fill-opacity="0.28"/>
+      </g>
+      <rect x="947" y="220" width="85" height="82" rx="11" fill="none" stroke="#38BDF8" stroke-width="2"/>
+      <circle cx="960" cy="233" r="8" fill="#38BDF8" stroke="#FFFFFF" stroke-width="1.3"/>
+      <path d="M956.5 233 l2.3 2.5 l4.7 -5" fill="none" stroke="#052033" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="953" y="281" width="29" height="15" rx="5" fill="#0B1118" fill-opacity="0.78" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="0.6"/>
+      <text x="967.5" y="291.5" fill="#FFFFFF" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="7.8" font-weight="700" text-anchor="middle">DNG</text>
 
-      <rect x="654" y="180" width="98" height="92" rx="8" fill="url(#sky3)"/>
-      <path d="M654 252 L682 214 L708 244 L732 212 L752 240 L752 272 L654 272 Z" fill="#064E3B" opacity="0.9"/>
-      <rect x="660" y="250" width="32" height="16" rx="5" fill="#000000" fill-opacity="0.65"/>
-      <text x="676" y="261.5" fill="#FDE047" font-family="Inter, system-ui, sans-serif" font-size="8.5" font-weight="700" text-anchor="middle">RAW</text>
-
-      <rect x="448" y="277" width="98" height="92" rx="8" fill="url(#sky4)"/>
-      <path d="M448 338 Q497 324 546 340 L546 369 L448 369 Z" fill="#0369A1" opacity="0.7"/>
-      <rect x="498" y="347" width="42" height="16" rx="6" fill="#000000" fill-opacity="0.65"/>
-      <text x="519" y="358.5" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="9" font-weight="600" text-anchor="middle">▶ 2:18</text>
-
-      <rect x="551" y="277" width="98" height="92" rx="8" fill="url(#sky5)"/>
-      <path d="M551 344 Q590 326 649 342 L649 369 L551 369 Z" fill="#7C2D12" opacity="0.85"/>
-      <circle cx="637" cy="289" r="8" fill="#4285F4"/>
-      <text x="637" y="292" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="9" font-weight="700" text-anchor="middle">✓</text>
-
-      <rect x="654" y="277" width="98" height="92" rx="8" fill="url(#sky6)"/>
-      <rect x="668" y="318" width="16" height="51" fill="#0F172A"/>
-      <rect x="690" y="306" width="20" height="63" fill="#1E293B"/>
-      <rect x="716" y="326" width="22" height="43" fill="#0F172A"/>
+      <g clip-path="url(#rt3)">
+        <rect x="1038" y="220" width="85" height="82" fill="url(#sc3)"/>
+        <path d="M1038 278 L1068 244 L1095 268 L1123 240 L1123 302 L1038 302 Z" fill="#063B34" fill-opacity="0.85"/>
+        <rect x="1038" y="220" width="85" height="82" fill="#000000" fill-opacity="0.28"/>
+      </g>
+      <rect x="1038" y="220" width="85" height="82" rx="11" fill="none" stroke="#38BDF8" stroke-width="2"/>
+      <circle cx="1051" cy="233" r="8" fill="#38BDF8" stroke="#FFFFFF" stroke-width="1.3"/>
+      <path d="M1047.5 233 l2.3 2.5 l4.7 -5" fill="none" stroke="#052033" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <g transform="translate(1111,233)">
+        <circle cx="0" cy="0" r="8.2" fill="#2BC09F" stroke="#FFFFFF" stroke-width="1.1"/>
+        <path d="M-3.4 2.9 L3.4 2.9 Q5.2 2.9 5.2 1.1 Q5.2 -0.7 3.2 -0.7 Q2.8 -3.6 0 -3.6 Q-2.5 -3.6 -3.0 -1.1 Q-5.0 -0.9 -5.0 1.0 Q-5.0 2.9 -3.4 2.9 Z" fill="#FFFFFF"/>
+        <path d="M-1.9 0.2 L-0.3 1.8 L2.4 -1.2" fill="none" stroke="#0A7A70" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
 
       <!-- Date Header: Yesterday -->
-      <text x="450" y="391" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700">Yesterday</text>
-      <text x="748" y="391" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="10" text-anchor="end">24</text>
+      <text x="856" y="323" fill="#E8EEF5" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="11" font-weight="700">Yesterday</text>
+      <text x="914" y="323" fill="#9FB0C2" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="9.5">· 18 items</text>
+      <text x="1122" y="323" fill="#38BDF8" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="9.8" font-weight="600" text-anchor="end">Select</text>
 
-      <rect x="448" y="399" width="98" height="82" rx="8" fill="url(#sky3)"/>
-      <rect x="551" y="399" width="98" height="82" rx="8" fill="url(#sky1)"/>
-      <rect x="654" y="399" width="98" height="82" rx="8" fill="url(#sky2)"/>
-      <rect x="698" y="458" width="46" height="16" rx="6" fill="#000000" fill-opacity="0.65"/>
-      <text x="721" y="469.5" fill="#FFFFFF" font-family="Inter, system-ui, sans-serif" font-size="8.5" font-weight="600" text-anchor="middle">▶ 1:05</text>
-
-      <!-- PINNED UPLOAD STATUS BAR (surfaceContainerHigh #222A33) -->
-      <rect x="434" y="484" width="332" height="46" fill="#222A33"/>
-      <line x1="434" y1="484" x2="766" y2="484" stroke="#2C3540" stroke-width="1"/>
-      <circle cx="454" cy="505" r="8" fill="#1B3A6B"/>
-      <path d="M454 501 L458 506 H455.5 V509 H452.5 V506 H450 Z" fill="#4285F4"/>
-      <text x="470" y="509" fill="#E8EAED" font-family="Inter, system-ui, sans-serif" font-size="10.2" font-weight="600">Uploading 42 of 230 · 34% · 3.1 MB/s · 2m</text>
-      <text x="748" y="509" fill="#BDC1C6" font-family="Inter, system-ui, sans-serif" font-size="12" text-anchor="end">⌃</text>
-      <rect x="434" y="527" width="332" height="3" fill="#2C3540"/>
-      <rect x="434" y="527" width="114" height="3" fill="#4285F4"/>
-
-      <!-- 4-TAB BOTTOM NAVIGATION BAR (surfaceContainer #1A2128) -->
-      <rect x="434" y="530" width="332" height="76" fill="#1A2128"/>
-      <line x1="434" y1="530" x2="766" y2="530" stroke="#2C3540" stroke-width="1"/>
-      <g font-family="Inter, system-ui, sans-serif" font-size="9.5" text-anchor="middle">
-        <rect x="454" y="540" width="48" height="24" rx="12" fill="#1B3A6B"/>
-        <rect x="472" y="546" width="12" height="12" rx="2" fill="none" stroke="#D2E3FC" stroke-width="1.6"/>
-        <text x="478" y="578" fill="#D2E3FC" font-weight="700">Library</text>
-
-        <rect x="550" y="546" width="14" height="11" rx="2" fill="none" stroke="#BDC1C6" stroke-width="1.5"/>
-        <circle cx="568" cy="545" r="3.2" fill="#34A853"/>
-        <text x="558" y="578" fill="#BDC1C6">Camera</text>
-
-        <path d="M636 556 h12 M642 546 v10 M638 550 l4-4 l4 4" fill="none" stroke="#BDC1C6" stroke-width="1.5" stroke-linecap="round"/>
-        <circle cx="652" cy="545" r="3.2" fill="#4285F4"/>
-        <text x="642" y="578" fill="#BDC1C6">Activity</text>
-
-        <circle cx="722" cy="552" r="5.5" fill="none" stroke="#BDC1C6" stroke-width="1.5"/>
-        <text x="722" y="578" fill="#BDC1C6">Settings</text>
+      <!-- Unselected tiles -->
+      <g clip-path="url(#rt4)">
+        <rect x="856" y="332" width="85" height="82" fill="url(#sc4)"/>
+        <path d="M856 386 Q898 372 941 388 L941 414 L856 414 Z" fill="#0A2B4C" fill-opacity="0.78"/>
       </g>
-      <rect x="562" y="594" width="76" height="4" rx="2" fill="#5F6368"/>
+      <rect x="856" y="332" width="85" height="82" rx="11" fill="none" stroke="#2B3948" stroke-width="0.8"/>
+      <circle cx="869" cy="345" r="7.5" fill="#0B1118" fill-opacity="0.5" stroke="#FFFFFF" stroke-width="1.2"/>
+
+      <g clip-path="url(#rt5)">
+        <rect x="947" y="332" width="85" height="82" fill="url(#sc5)"/>
+        <path d="M947 386 L978 360 L1006 380 L1032 362 L1032 414 L947 414 Z" fill="#5A1E0C" fill-opacity="0.84"/>
+      </g>
+      <rect x="947" y="332" width="85" height="82" rx="11" fill="none" stroke="#2B3948" stroke-width="0.8"/>
+      <circle cx="960" cy="345" r="7.5" fill="#0B1118" fill-opacity="0.5" stroke="#FFFFFF" stroke-width="1.2"/>
+      <g transform="translate(1020,345)">
+        <circle cx="0" cy="0" r="8.2" fill="#2BC09F" stroke="#FFFFFF" stroke-width="1.1"/>
+        <path d="M-3.4 2.9 L3.4 2.9 Q5.2 2.9 5.2 1.1 Q5.2 -0.7 3.2 -0.7 Q2.8 -3.6 0 -3.6 Q-2.5 -3.6 -3.0 -1.1 Q-5.0 -0.9 -5.0 1.0 Q-5.0 2.9 -3.4 2.9 Z" fill="#FFFFFF"/>
+        <path d="M-1.9 0.2 L-0.3 1.8 L2.4 -1.2" fill="none" stroke="#0A7A70" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+
+      <g clip-path="url(#rt6)">
+        <rect x="1038" y="332" width="85" height="82" fill="url(#sc6)"/>
+        <path d="M1038 386 L1068 358 L1098 378 L1123 356 L1123 414 L1038 414 Z" fill="#0E1D2F" fill-opacity="0.85"/>
+      </g>
+      <rect x="1038" y="332" width="85" height="82" rx="11" fill="none" stroke="#2B3948" stroke-width="0.8"/>
+      <circle cx="1051" cy="345" r="7.5" fill="#0B1118" fill-opacity="0.5" stroke="#FFFFFF" stroke-width="1.2"/>
+
+      <!-- Row 3 partial -->
+      <rect x="856" y="420" width="85" height="52" rx="11" fill="url(#sc2)" opacity="0.65"/>
+      <rect x="947" y="420" width="85" height="52" rx="11" fill="url(#sc1)" opacity="0.65"/>
+      <rect x="1038" y="420" width="85" height="52" rx="11" fill="url(#sc3)" opacity="0.65"/>
+
+      <!-- SINGLE SelectionBottomBar -->
+      <rect x="844" y="472" width="292" height="56" fill="#161D28"/>
+      <line x1="844" y1="472" x2="1136" y2="472" stroke="#2B3948" stroke-width="1"/>
+      <g font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="9" text-anchor="middle">
+        <path d="M876 494 a5 5 0 0 1 9 -2 a4 4 0 0 1 5 4 h-14 z" fill="none" stroke="#38BDF8" stroke-width="1.5"/>
+        <text x="883" y="514" fill="#38BDF8" font-weight="600">Upload</text>
+
+        <path d="M950 492 a5.5 5.5 0 1 1 2 4.3 m-2 -4.3 v-3.2 m0 3.2 h3.2" fill="none" stroke="#9FB0C2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="955" y="514" fill="#9FB0C2">Retry</text>
+
+        <rect x="1021" y="487" width="10" height="12" rx="1.5" fill="none" stroke="#F28B82" stroke-width="1.5"/>
+        <line x1="1019" y1="487" x2="1033" y2="487" stroke="#F28B82" stroke-width="1.5"/>
+        <text x="1026" y="514" fill="#F28B82" font-weight="600">Delete</text>
+
+        <rect x="1091" y="487" width="12" height="12" rx="2.5" fill="none" stroke="#2BC09F" stroke-width="1.5"/>
+        <text x="1097" y="514" fill="#2BC09F" font-weight="600">Album</text>
+      </g>
+
+      <!-- PinnedUploadStatusBar (brand gradient track) -->
+      <rect x="844" y="528" width="292" height="60" fill="#1D2634"/>
+      <line x1="844" y1="528" x2="1136" y2="528" stroke="#2B3948" stroke-width="1"/>
+      <path d="M857 549 a4.5 4.5 0 0 1 8.2 -1.6 a3.6 3.6 0 0 1 4.3 3.6 h-12.5 z" fill="none" stroke="#38BDF8" stroke-width="1.4"/>
+      <text x="876" y="546" fill="#E8EEF5" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="9.2" font-weight="600">Uploading to Google Photos</text>
+      <text x="876" y="558" fill="#9FB0C2" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="8">18.4 MB/s · 24s left</text>
+      <text x="1104" y="551" fill="#E8EEF5" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700" text-anchor="end">72%</text>
+      <path d="M1114 550 l4 -4 l4 4" fill="none" stroke="#9FB0C2" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="856" y="566" width="268" height="4" rx="2" fill="#2B3948"/>
+      <rect x="856" y="566" width="193" height="4" rx="2" fill="url(#brand-progress)"/>
+      <rect x="952" y="579" width="76" height="4" rx="2" fill="#425466"/>
+    </g>
+  </g>
+
+  <!-- ==================== CENTER PROMINENT PHONE: M3 EXPRESSIVE LIBRARY ==================== -->
+  <g filter="url(#shadow)">
+    <rect x="425" y="25" width="350" height="590" rx="36" fill="#121822" stroke="url(#bezel)" stroke-width="2.4"/>
+    <g clip-path="url(#phone-mid-clip)">
+      <rect x="434" y="34" width="332" height="572" fill="#0E131B"/>
+
+      <!-- Status bar -->
+      <text x="456" y="55" fill="#E8EEF5" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="10.5" font-weight="600">9:41</text>
+      <circle cx="600" cy="51" r="5.5" fill="#090D14" stroke="#2B3948" stroke-width="1"/>
+      <text x="717" y="55" fill="#E8EEF5" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="9" font-weight="600" text-anchor="end">5G</text>
+      <rect x="725" y="47" width="19" height="8.5" rx="2" fill="none" stroke="#E8EEF5" stroke-width="1"/>
+      <rect x="727" y="49" width="14" height="4.5" rx="1" fill="#E8EEF5"/>
+
+      <!-- Compact Single-Row TopAppBar: GPic brand glyph + Library | Avatar AccountChip + emerald dot, Sources chip, Albums, Editor -->
+      <rect x="448" y="68" width="24" height="24" rx="7" fill="url(#brand-icon)"/>
+      <path d="M454 84 a4.5 4.5 0 0 1 7.8 -2.2 a3.5 3.5 0 0 1 4.2 3.4 h-12 z" fill="#FFFFFF" fill-opacity="0.92"/>
+      <text x="479" y="86" fill="#E8EEF5" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="17" font-weight="700">Library</text>
+
+      <!-- Circular avatar-only AccountChip with emerald verified session dot -->
+      <circle cx="604" cy="80" r="12" fill="#1C2D4F" stroke="#38BDF8" stroke-opacity="0.55" stroke-width="1"/>
+      <text x="604" y="84" fill="#D6EEFF" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="10.5" font-weight="700" text-anchor="middle">A</text>
+      <circle cx="613" cy="89" r="4.2" fill="#2BC09F" stroke="#0E131B" stroke-width="1.6"/>
+
+      <!-- Sources chip -->
+      <rect x="622" y="68" width="68" height="24" rx="12" fill="#1D2634" stroke="#2B3948" stroke-width="1"/>
+      <path d="M630 76 h3.6 l1.4 1.5 h4.2 v6 h-9.2 z" fill="none" stroke="#38BDF8" stroke-width="1.2"/>
+      <text x="664" y="83.5" fill="#E8EEF5" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="9.5" font-weight="600" text-anchor="middle">Sources</text>
+
+      <!-- Albums icon button with badge -->
+      <rect x="696" y="68" width="26" height="24" rx="8" fill="#161D28" stroke="#2B3948" stroke-width="0.9"/>
+      <rect x="703" y="75" width="12" height="10" rx="2" fill="none" stroke="#E8EEF5" stroke-width="1.3"/>
+      <circle cx="719" cy="70.5" r="5.5" fill="#4F5BD5"/>
+      <text x="719" y="73.2" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="7.5" font-weight="700" text-anchor="middle">3</text>
+
+      <!-- Editor icon button -->
+      <rect x="728" y="68" width="26" height="24" rx="8" fill="#161D28" stroke="#2B3948" stroke-width="0.9"/>
+      <polygon points="738,75 746,80 738,85" fill="#E8EEF5"/>
+
+      <!-- CompactSourceBar -->
+      <path d="M448 104 h4.5 l1.8 1.8 h5.7 v7.2 h-12 z" fill="#38BDF8"/>
+      <text x="466" y="112" fill="#E8EEF5" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="10.5" font-weight="600">Phone · DCIM</text>
+      <text x="742" y="112" fill="#9FB0C2" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="9.2" text-anchor="end">124 · 4.8 GB</text>
+      <path d="M747 107 l3 3.5 l3 -3.5" fill="none" stroke="#9FB0C2" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+
+      <!-- PINNED UploadTelemetryHeroCard -->
+      <rect x="446" y="122" width="308" height="94" rx="16" fill="#1D2634" stroke="#2B3948" stroke-width="1"/>
+      <!-- Row 1: Title + tabular percentage -->
+      <path d="M458 142 a4.5 4.5 0 0 1 8.2 -1.6 a3.6 3.6 0 0 1 4.3 3.6 h-12.5 z" fill="none" stroke="#38BDF8" stroke-width="1.5"/>
+      <text x="477" y="144" fill="#E8EEF5" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="11.2" font-weight="700">Uploading to Google Photos</text>
+      <text x="742" y="145" fill="#E8EEF5" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="13" font-weight="700" text-anchor="end">72%</text>
+
+      <!-- Row 2: Brand-gradient progress track (#4F5BD5 -> #38BDF8 -> #2BC09F) -->
+      <rect x="458" y="154" width="284" height="6" rx="3" fill="#2B3948"/>
+      <rect x="458" y="154" width="204" height="6" rx="3" fill="url(#brand-progress)"/>
+
+      <!-- Row 3: Monospaced tabular telemetry -->
+      <text x="458" y="175" fill="#9FB0C2" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="9">18.4 MB/s · 24s left · 72%</text>
+      <text x="742" y="175" fill="#9FB0C2" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="9" text-anchor="end">90/124</text>
+
+      <!-- Row 4: Inline status filter pills -->
+      <g font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="9" font-weight="600">
+        <rect x="458" y="185" width="58" height="22" rx="11" fill="#1C2D4F" stroke="#38BDF8" stroke-opacity="0.55" stroke-width="0.9"/>
+        <text x="487" y="199.5" fill="#D6EEFF" text-anchor="middle">All 124</text>
+
+        <rect x="522" y="185" width="80" height="22" rx="11" fill="#161D28" stroke="#2B3948" stroke-width="1"/>
+        <text x="562" y="199.5" fill="#9FB0C2" text-anchor="middle">Not done 18</text>
+
+        <rect x="608" y="185" width="60" height="22" rx="11" fill="#3D1A1E" stroke="#7F2D2A" stroke-width="0.9"/>
+        <text x="638" y="199.5" fill="#F28B82" text-anchor="middle">Failed 2</text>
+      </g>
+
+      <!-- Date Header: Today -->
+      <text x="448" y="236" fill="#E8EEF5" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="11.5" font-weight="700">Today</text>
+      <text x="486" y="236" fill="#9FB0C2" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="9.5">· 14 items</text>
+
+      <!-- 3-Column Media Grid (12dp rounded tiles, 6dp gutters) -->
+      <!-- Tile 1: VIDEO 0:42 + Emerald Cloud-Synced Check Badge -->
+      <g clip-path="url(#mt1)">
+        <rect x="446" y="246" width="98" height="86" fill="url(#sc1)"/>
+        <circle cx="516" cy="268" r="9" fill="#FEF3C7" fill-opacity="0.92"/>
+        <path d="M446 310 L476 276 L504 298 L528 280 L544 300 L544 332 L446 332 Z" fill="#0F172A" fill-opacity="0.78"/>
+      </g>
+      <rect x="446" y="246" width="98" height="86" rx="12" fill="none" stroke="#2B3948" stroke-width="0.8"/>
+      <rect x="452" y="252" width="58" height="16" rx="6" fill="#0B1118" fill-opacity="0.76" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="0.6"/>
+      <text x="481" y="263" fill="#FFFFFF" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="7.8" font-weight="700" text-anchor="middle">VIDEO 0:42</text>
+      <g transform="translate(531,259)">
+        <circle cx="0" cy="0" r="9" fill="#2BC09F" stroke="#FFFFFF" stroke-width="1.2"/>
+        <path d="M-3.8 3.2 L3.8 3.2 Q5.8 3.2 5.8 1.2 Q5.8 -0.8 3.6 -0.8 Q3.2 -4.0 0 -4.0 Q-2.8 -4.0 -3.3 -1.2 Q-5.6 -1.0 -5.6 1.1 Q-5.6 3.2 -3.8 3.2 Z" fill="#FFFFFF"/>
+        <path d="M-2.2 0.2 L-0.4 2.0 L2.7 -1.3" fill="none" stroke="#0A7A70" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+
+      <!-- Tile 2: DNG + Emerald Cloud-Synced Check Badge -->
+      <g clip-path="url(#mt2)">
+        <rect x="550" y="246" width="98" height="86" fill="url(#sc2)"/>
+        <circle cx="614" cy="268" r="10" fill="#FDE68A" fill-opacity="0.9"/>
+        <path d="M550 310 L584 282 L616 302 L648 286 L648 332 L550 332 Z" fill="#1E1B4B" fill-opacity="0.84"/>
+      </g>
+      <rect x="550" y="246" width="98" height="86" rx="12" fill="none" stroke="#2B3948" stroke-width="0.8"/>
+      <rect x="556" y="252" width="32" height="16" rx="6" fill="#0B1118" fill-opacity="0.76" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="0.6"/>
+      <text x="572" y="263" fill="#FFFFFF" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="8" font-weight="700" text-anchor="middle">DNG</text>
+      <g transform="translate(635,259)">
+        <circle cx="0" cy="0" r="9" fill="#2BC09F" stroke="#FFFFFF" stroke-width="1.2"/>
+        <path d="M-3.8 3.2 L3.8 3.2 Q5.8 3.2 5.8 1.2 Q5.8 -0.8 3.6 -0.8 Q3.2 -4.0 0 -4.0 Q-2.8 -4.0 -3.3 -1.2 Q-5.6 -1.0 -5.6 1.1 Q-5.6 3.2 -3.8 3.2 Z" fill="#FFFFFF"/>
+        <path d="M-2.2 0.2 L-0.4 2.0 L2.7 -1.3" fill="none" stroke="#0A7A70" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+
+      <!-- Tile 3: Emerald forest + Synced Badge -->
+      <g clip-path="url(#mt3)">
+        <rect x="654" y="246" width="98" height="86" fill="url(#sc3)"/>
+        <path d="M654 312 L682 276 L708 302 L734 274 L752 298 L752 332 L654 332 Z" fill="#063B34" fill-opacity="0.88"/>
+      </g>
+      <rect x="654" y="246" width="98" height="86" rx="12" fill="none" stroke="#2B3948" stroke-width="0.8"/>
+      <rect x="660" y="252" width="32" height="16" rx="6" fill="#0B1118" fill-opacity="0.76" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="0.6"/>
+      <text x="676" y="263" fill="#FFFFFF" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="8" font-weight="700" text-anchor="middle">DNG</text>
+      <g transform="translate(739,259)">
+        <circle cx="0" cy="0" r="9" fill="#2BC09F" stroke="#FFFFFF" stroke-width="1.2"/>
+        <path d="M-3.8 3.2 L3.8 3.2 Q5.8 3.2 5.8 1.2 Q5.8 -0.8 3.6 -0.8 Q3.2 -4.0 0 -4.0 Q-2.8 -4.0 -3.3 -1.2 Q-5.6 -1.0 -5.6 1.1 Q-5.6 3.2 -3.8 3.2 Z" fill="#FFFFFF"/>
+        <path d="M-2.2 0.2 L-0.4 2.0 L2.7 -1.3" fill="none" stroke="#0A7A70" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+
+      <!-- Row 2 -->
+      <!-- Tile 4: VIDEO 2:18 + Active Upload Ring Badge -->
+      <g clip-path="url(#mt4)">
+        <rect x="446" y="338" width="98" height="86" fill="url(#sc4)"/>
+        <path d="M446 396 Q495 382 544 398 L544 424 L446 424 Z" fill="#082F49" fill-opacity="0.8"/>
+      </g>
+      <rect x="446" y="338" width="98" height="86" rx="12" fill="none" stroke="#2B3948" stroke-width="0.8"/>
+      <rect x="451" y="344" width="56" height="16" rx="6" fill="#0B1118" fill-opacity="0.76" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="0.6"/>
+      <text x="479" y="355" fill="#FFFFFF" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="7.6" font-weight="700" text-anchor="middle">VIDEO 2:18</text>
+      <rect x="514" y="344" width="25" height="16" rx="8" fill="#0B1118" fill-opacity="0.78" stroke="#38BDF8" stroke-opacity="0.65" stroke-width="0.8"/>
+      <text x="526.5" y="355" fill="#D6EEFF" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="7.4" font-weight="700" text-anchor="middle">64%</text>
+
+      <!-- Tile 5: DNG + Emerald Cloud-Synced Check Badge -->
+      <g clip-path="url(#mt5)">
+        <rect x="550" y="338" width="98" height="86" fill="url(#sc5)"/>
+        <path d="M550 400 L584 374 L616 392 L648 370 L648 424 L550 424 Z" fill="#6B210B" fill-opacity="0.85"/>
+      </g>
+      <rect x="550" y="338" width="98" height="86" rx="12" fill="none" stroke="#2B3948" stroke-width="0.8"/>
+      <rect x="556" y="344" width="32" height="16" rx="6" fill="#0B1118" fill-opacity="0.76" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="0.6"/>
+      <text x="572" y="355" fill="#FFFFFF" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="8" font-weight="700" text-anchor="middle">DNG</text>
+      <g transform="translate(635,351)">
+        <circle cx="0" cy="0" r="9" fill="#2BC09F" stroke="#FFFFFF" stroke-width="1.2"/>
+        <path d="M-3.8 3.2 L3.8 3.2 Q5.8 3.2 5.8 1.2 Q5.8 -0.8 3.6 -0.8 Q3.2 -4.0 0 -4.0 Q-2.8 -4.0 -3.3 -1.2 Q-5.6 -1.0 -5.6 1.1 Q-5.6 3.2 -3.8 3.2 Z" fill="#FFFFFF"/>
+        <path d="M-2.2 0.2 L-0.4 2.0 L2.7 -1.3" fill="none" stroke="#0A7A70" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+
+      <!-- Tile 6: Alpine twilight -->
+      <g clip-path="url(#mt6)">
+        <rect x="654" y="338" width="98" height="86" fill="url(#sc6)"/>
+        <path d="M654 402 L688 372 L718 394 L752 368 L752 424 L654 424 Z" fill="#0B1829" fill-opacity="0.88"/>
+      </g>
+      <rect x="654" y="338" width="98" height="86" rx="12" fill="none" stroke="#2B3948" stroke-width="0.8"/>
+
+      <!-- Date Header: Yesterday -->
+      <text x="448" y="445" fill="#E8EEF5" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="11.5" font-weight="700">Yesterday</text>
+      <text x="509" y="445" fill="#9FB0C2" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="9.5">· 28 items</text>
+
+      <!-- Row 3 partial -->
+      <g clip-path="url(#mt7)">
+        <rect x="446" y="454" width="98" height="72" fill="url(#sc3)"/>
+        <path d="M446 504 L486 480 L544 502 L544 526 L446 526 Z" fill="#063B34" fill-opacity="0.85"/>
+      </g>
+      <rect x="446" y="454" width="98" height="72" rx="12" fill="none" stroke="#2B3948" stroke-width="0.8"/>
+      <rect x="452" y="460" width="58" height="16" rx="6" fill="#0B1118" fill-opacity="0.76" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="0.6"/>
+      <text x="481" y="471" fill="#FFFFFF" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="7.8" font-weight="700" text-anchor="middle">VIDEO 1:05</text>
+      <g transform="translate(531,467)">
+        <circle cx="0" cy="0" r="9" fill="#2BC09F" stroke="#FFFFFF" stroke-width="1.2"/>
+        <path d="M-3.8 3.2 L3.8 3.2 Q5.8 3.2 5.8 1.2 Q5.8 -0.8 3.6 -0.8 Q3.2 -4.0 0 -4.0 Q-2.8 -4.0 -3.3 -1.2 Q-5.6 -1.0 -5.6 1.1 Q-5.6 3.2 -3.8 3.2 Z" fill="#FFFFFF"/>
+        <path d="M-2.2 0.2 L-0.4 2.0 L2.7 -1.3" fill="none" stroke="#0A7A70" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+
+      <g clip-path="url(#mt8)">
+        <rect x="550" y="454" width="98" height="72" fill="url(#sc1)"/>
+        <path d="M550 502 L592 478 L648 498 L648 526 L550 526 Z" fill="#0F172A" fill-opacity="0.75"/>
+      </g>
+      <rect x="550" y="454" width="98" height="72" rx="12" fill="none" stroke="#2B3948" stroke-width="0.8"/>
+
+      <g clip-path="url(#mt9)">
+        <rect x="654" y="454" width="98" height="72" fill="url(#sc2)"/>
+      </g>
+      <rect x="654" y="454" width="98" height="72" rx="12" fill="none" stroke="#2B3948" stroke-width="0.8"/>
+
+      <!-- Brand-Gradient Upload FAB with count pill ("Upload 18") -->
+      <g filter="url(#fab-shadow)">
+        <rect x="634" y="478" width="120" height="40" rx="16" fill="url(#brand-cta)"/>
+        <path d="M648 501 a4.8 4.8 0 0 1 8.8 -1.8 a3.8 3.8 0 0 1 4.4 3.8 h-13.2 z" fill="none" stroke="#FFFFFF" stroke-width="1.6"/>
+        <path d="M654.5 500 v-5 m-2.2 2.2 l2.2 -2.2 l2.2 2.2" fill="none" stroke="#FFFFFF" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="670" y="502" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="11.5" font-weight="700">Upload</text>
+        <rect x="717" y="488" width="27" height="20" rx="10" fill="#FFFFFF" fill-opacity="0.24"/>
+        <text x="730.5" y="501.5" fill="#FFFFFF" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="10" font-weight="700" text-anchor="middle">18</text>
+      </g>
+
+      <!-- 4-TAB BOTTOM NAVIGATION BAR -->
+      <rect x="434" y="532" width="332" height="74" fill="#161D28"/>
+      <line x1="434" y1="532" x2="766" y2="532" stroke="#2B3948" stroke-width="1"/>
+      <g font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="9.5" text-anchor="middle">
+        <rect x="454" y="541" width="48" height="24" rx="12" fill="#1C2D4F"/>
+        <rect x="472" y="547" width="12" height="12" rx="2.5" fill="none" stroke="#38BDF8" stroke-width="1.6"/>
+        <text x="478" y="579" fill="#D6EEFF" font-weight="700">Library</text>
+
+        <rect x="550" y="547" width="14" height="11" rx="2.5" fill="none" stroke="#9FB0C2" stroke-width="1.5"/>
+        <circle cx="568" cy="546" r="3.2" fill="#2BC09F"/>
+        <text x="558" y="579" fill="#9FB0C2">Camera</text>
+
+        <path d="M636 557 h12 M642 547 v10 M638 551 l4 -4 l4 4" fill="none" stroke="#9FB0C2" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="652" cy="546" r="3.2" fill="#38BDF8"/>
+        <text x="642" y="579" fill="#9FB0C2">Activity</text>
+
+        <circle cx="722" cy="553" r="5.5" fill="none" stroke="#9FB0C2" stroke-width="1.5"/>
+        <text x="722" y="579" fill="#9FB0C2">Settings</text>
+      </g>
+      <rect x="562" y="594" width="76" height="4" rx="2" fill="#425466"/>
     </g>
   </g>
 </svg>

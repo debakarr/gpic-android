@@ -25,11 +25,12 @@
   <a href="#get-started">Get started</a> ·
   <a href="#downloads">Downloads</a> ·
   <a href="#documentation">Documentation</a> ·
-  <a href="https://github.com/debakarr/gpic-desktop">Desktop CLI</a>
+  <a href="https://github.com/debakarr/gpic-desktop">Desktop &amp; macOS</a> ·
+  <a href="https://github.com/debakarr/gpic-ios">iOS</a>
 </p>
 
 <p align="center">
-  <img src="docs/images/hero-library.svg" alt="GPic Android v2.0.0 showing full-screen Media Viewer, date-grouped Library grid with compact avatar-only account button, pinned upload status bar, and single-bar multi-select mode" width="100%">
+  <img src="docs/images/hero-library.svg" alt="GPic Android v2.1.0 showing Nano Banana 3 Material 3 Expressive redesign: full-screen Media Viewer, date-grouped Library grid with pinned UploadTelemetryHeroCard and gradient Upload FAB, and single-bar multi-select mode" width="100%">
 </p>
 
 <table>
@@ -68,15 +69,15 @@ Strict `DeletePolicy` removes local or camera files only after verified commits,
 <td width="50%" valign="top">
 
 ### Date-grouped Library grid & multi-select
-<img src="docs/images/feature-grid.svg" alt="Date-grouped Library media grid with compact avatar account button, Sources and GPS permission callout, day-level Select and Deselect toggles, selected size summary, and single SelectionBottomBar" width="100%">
-<br><sub>Browse phone, USB-C, and camera media grouped by date with a clean single-row top bar (compact avatar-only account button, <code>Sources</code>, Albums, Editor), Photos/RAW/Videos filters, GPS permission callouts, haptic long-press selection, day-level <code>Select</code>/<code>Deselect</code> toggles with total selected size, and a single <code>SelectionBottomBar</code> replacing bottom navigation.</sub>
+<img src="docs/images/feature-grid.svg" alt="Date-grouped Library media grid with unified indigo-teal Material 3 theme, verified account dot, pinned UploadTelemetryHeroCard, 12dp grid tiles with VIDEO/DNG pills and emerald synced check badges, and gradient Upload FAB" width="100%">
+<br><sub>Browse phone, USB-C, and camera media grouped by date with GPic's indigo-to-emerald Material 3 Expressive theme (preserving Android dynamic color), single-row top bar with verified session dot, 12dp rounded grid tiles sporting frosted dark <code>VIDEO</code>/<code>DNG</code> badges and emerald cloud-synced checks, tonal Photos/RAW/Videos filter chips, haptic long-press selection, and a brand-gradient <code>Upload</code> FAB with live count pill.</sub>
 
 </td>
 <td width="50%" valign="top">
 
-### Pinned status bar, progress sheet & Activity
-<img src="docs/images/feature-progress.svg" alt="Pinned upload status bar, honest progress sheet on cancelled runs, cancel confirmation dialog, per-row copy-error button, and persistent Run History in Activity" width="100%">
-<br><sub>A persistent status bar stays pinned across Library, Camera, Activity, and Settings. Expanding shows honest progress percentages (no false 100% on cancelled or partial runs), a cancel confirmation preserving resumable tokens, grouped and per-row copy-error buttons, one-tap Retry, and persistent <b>Recent runs</b> history in Activity.</sub>
+### Telemetry hero card, progress sheet & Activity
+<img src="docs/images/feature-progress.svg" alt="Pinned UploadTelemetryHeroCard with indigo-to-emerald gradient track, tabular speed and ETA, inline All/Not done/Failed pills, honest progress sheet on cancelled runs, copy-error button, and persistent Run History" width="100%">
+<br><sub>A pinned <code>UploadTelemetryHeroCard</code> keeps live tabular speed, ETA, brand-gradient progress, and inline <code>All / Not done / Failed</code> filter pills right above the Library grid without duplicating the bottom bar. Expanding opens the honest progress sheet (no false 100% on cancelled or partial runs), resumable cancel confirmation, copy-error buttons, one-tap Retry, and persistent <b>Recent runs</b> history in Activity.</sub>
 
 </td>
 </tr>
@@ -90,9 +91,9 @@ Strict `DeletePolicy` removes local or camera files only after verified commits,
 </td>
 <td width="50%" valign="top">
 
-### DJI WiFi camera & multi-account targets
-<img src="docs/images/feature-camera-accounts.svg" alt="DJI Osmo Action 4 WiFi camera tab with Bluetooth-Approve-WiFi-Ready stepper, signal indicator, preview tap, USB View in Library, and Upload to target picker with broken-account Fix badge" width="100%">
-<br><sub>Pair DJI Osmo Action 4 with a live 4-stage stepper (<code>Bluetooth → Approve → WiFi → Ready</code>) and signal indicator, tap any camera row to preview in the viewer, jump from USB-C folders via <code>View in Library</code>, and fan out uploads across isolated accounts where invalid credentials are disabled with a <code>Needs re-link</code> / <code>Fix</code> guard.</sub>
+### DJI Action 4 WiFi camera & multi-account targets
+<img src="docs/images/feature-camera-accounts.svg" alt="DJI Action 4 CameraHeroConnectionCard with WiFi/USB-C pill, inline Download/Stream toggle, 4-stage stepper, GPS intact transfer rows, Verify and Clean staged strip, and Upload to multi-account picker" width="100%">
+<br><sub>Pair DJI Osmo Action 4 via the elevated <code>CameraHeroConnectionCard</code> (<code>WiFi</code>/<code>USB-C</code> transport badge, inline <code>Download | Stream</code> segmented toggle, 4-stage <code>Bluetooth → Approve → WiFi → Ready</code> stepper), inspect transfer rows with <code>Synced</code>/<code>Verified</code>/<code>GPS intact</code> chips and guarded <code>Verify &amp; Clean</code> staging cleanup, and fan out uploads across isolated accounts where invalid credentials stay guarded behind <code>Needs re-link</code> / <code>Fix</code>.</sub>
 
 </td>
 </tr>
@@ -136,8 +137,8 @@ CapCut/LightCut-style dark timeline editor with DJI D-Log M `.cube` LUTs, GPU tr
 </td>
 <td width="33%" valign="top">
 
-#### Companion Desktop CLI & TUI
-Shares the [`gpic-core@core-v1`](https://github.com/debakarr/gpic-core) protocol contract and auth string format with [`gpic-desktop`](https://github.com/debakarr/gpic-desktop) for macOS, Linux, and Windows scripting and interactive TUI uploads.
+#### Companion Desktop &amp; iOS Apps
+Shares the [`gpic-core@core-v1`](https://github.com/debakarr/gpic-core) protocol contract and auth string format with [`gpic-desktop`](https://github.com/debakarr/gpic-desktop) (native macOS SwiftUI app, CLI &amp; TUI) and [`gpic-ios`](https://github.com/debakarr/gpic-ios) (native Swift 6 iPhone &amp; iPad app).
 
 </td>
 </tr>
@@ -178,7 +179,7 @@ For signed release APKs:
 
 ```bash
 make keystore          # creates git-ignored local signing key
-./gradlew versionApks  # outputs app/build/outputs/apk/versioned/GPic-2.0.0-*.apk
+./gradlew versionApks  # outputs app/build/outputs/apk/versioned/GPic-2.1.0-*.apk
 ```
 
 ### Capture the `photos.native` auth string
@@ -200,16 +201,16 @@ Prebuilt signed APKs for every ABI are attached to each [GitHub Release](https:/
 
 | APK | Architecture / Target |
 |-----|-----------------------|
-| `GPic-2.0.0-arm64-v8a.apk` | Modern 64-bit ARM phones (recommended for most devices) |
-| `GPic-2.0.0-armeabi-v7a.apk` | Older 32-bit ARM devices |
-| `GPic-2.0.0-x86_64.apk` | 64-bit x86 emulators & Chromebooks |
-| `GPic-2.0.0-x86.apk` | 32-bit x86 emulators |
-| `GPic-2.0.0-universal.apk` | All ABIs bundled in one APK |
+| `GPic-2.1.0-arm64-v8a.apk` | Modern 64-bit ARM phones (recommended for most devices) |
+| `GPic-2.1.0-armeabi-v7a.apk` | Older 32-bit ARM devices |
+| `GPic-2.1.0-x86_64.apk` | 64-bit x86 emulators & Chromebooks |
+| `GPic-2.1.0-x86.apk` | 32-bit x86 emulators |
+| `GPic-2.1.0-universal.apk` | All ABIs bundled in one APK |
 
 Install directly via `adb`:
 
 ```bash
-adb install -r GPic-2.0.0-arm64-v8a.apk
+adb install -r GPic-2.1.0-arm64-v8a.apk
 ```
 
 ## Security and privacy
@@ -223,7 +224,8 @@ adb install -r GPic-2.0.0-arm64-v8a.apk
 
 ## Documentation
 
-- [`debakarr/gpic-desktop`](https://github.com/debakarr/gpic-desktop): Companion Python CLI and Textual TUI
+- [`debakarr/gpic-desktop`](https://github.com/debakarr/gpic-desktop): Native macOS SwiftUI app, Python CLI, and Textual TUI
+- [`debakarr/gpic-ios`](https://github.com/debakarr/gpic-ios): Native Swift 6 iPhone & iPad companion app
 - [`debakarr/gpic-core`](https://github.com/debakarr/gpic-core): Canonical protobuf schemas, protocol specification, and conformance fixtures (`core-v1`)
 - [Shared Core Architecture ADR](https://github.com/debakarr/gpic-desktop/blob/master/docs/architecture/0001-shared-core-strategy.md): Contract-only sharing strategy and CI sync gates
 - [Auth Linking Research](docs/AUTH_LINKING_RESEARCH.md): Why silent Photos linking is blocked on Android and the CredentialManager plan
