@@ -1,6 +1,9 @@
 package com.gpic.android.ui.components
 
 import android.content.Context
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -34,6 +37,7 @@ import com.gpic.android.data.auth.CredentialStore
 import com.gpic.android.data.cache.AccountState
 import com.gpic.android.data.dji.DjiFile
 import com.gpic.android.data.upload.UploadTarget
+import com.gpic.android.ui.theme.GpicBrandColors
 import com.gpic.android.util.formatSize
 
 @Composable
@@ -41,20 +45,37 @@ fun AccountAvatar(
     email: String,
     isActive: Boolean = false,
     size: Dp = 36.dp,
+    showVerifiedDot: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val initial = email.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
-    Surface(
-        shape = CircleShape,
-        color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = if (isActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
-        modifier = modifier.size(size),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = initial,
-                style = if (size >= 32.dp) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
+    val dotSize = (size * 0.30f).coerceIn(8.dp, 11.dp)
+    Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
+        Surface(
+            shape = CircleShape,
+            color = if (isActive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = if (isActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else GpicBrandColors.hairlineBorder(),
+            ),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = initial,
+                    style = if (size >= 32.dp) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+        if (showVerifiedDot) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(dotSize)
+                    .background(GpicBrandColors.EmeraldBright, CircleShape)
+                    .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape),
             )
         }
     }
@@ -230,7 +251,9 @@ fun AccountModalSheet(
                 }
 
                 Card(
+                    shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                    border = BorderStroke(1.dp, GpicBrandColors.hairlineBorder()),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.padding(vertical = 4.dp)) {
@@ -245,7 +268,11 @@ fun AccountModalSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                AccountAvatar(email = cred.email, isActive = isActive)
+                                AccountAvatar(
+                                    email = cred.email,
+                                    isActive = isActive,
+                                    showVerifiedDot = isActive && problem == null,
+                                )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = cred.email,
@@ -257,11 +284,15 @@ fun AccountModalSheet(
                                     Text(
                                         text = when {
                                             problem != null -> "Needs re-link (wrong service)"
-                                            isActive -> "Active"
+                                            isActive -> "Active · Verified session"
                                             else -> "Tap to switch"
                                         },
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = if (problem != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = when {
+                                            problem != null -> MaterialTheme.colorScheme.error
+                                            isActive -> GpicBrandColors.emeraldAccent()
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -270,7 +301,7 @@ fun AccountModalSheet(
                                     Icon(
                                         Icons.Default.CheckCircle,
                                         contentDescription = "Active account",
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        tint = if (problem == null) GpicBrandColors.emeraldAccent() else MaterialTheme.colorScheme.error,
                                         modifier = Modifier.size(20.dp),
                                     )
                                 }
@@ -325,7 +356,9 @@ fun UploadToSection(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Upload to", style = MaterialTheme.typography.titleSmall)
         Card(
+            shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            border = BorderStroke(1.dp, GpicBrandColors.hairlineBorder()),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(modifier = Modifier.padding(vertical = 4.dp)) {
@@ -349,7 +382,12 @@ fun UploadToSection(
                             } else null,
                             enabled = valid,
                         )
-                        AccountAvatar(email = cred.email, isActive = isActive && valid, size = 28.dp)
+                        AccountAvatar(
+                            email = cred.email,
+                            isActive = isActive && valid,
+                            size = 28.dp,
+                            showVerifiedDot = isActive && valid,
+                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = cred.email,
@@ -685,10 +723,12 @@ fun AuthRequiredBanner(
     }
     val actionLabel = if (!hasAuth) "Sign in" else "Re-link"
     Card(
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.errorContainer,
             contentColor = MaterialTheme.colorScheme.onErrorContainer,
         ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(

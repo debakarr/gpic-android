@@ -5,11 +5,13 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -33,14 +35,16 @@ import com.gpic.android.data.progress.UploadStatus
 import com.gpic.android.data.progress.UploadUiState
 import com.gpic.android.data.progress.computeDisplayProgress
 import com.gpic.android.data.progress.formatCopiedErrorsMessage
-import com.gpic.android.data.progress.formatEtaShort
 import com.gpic.android.data.progress.pinnedBarActionText
 import com.gpic.android.data.progress.usesErrorContrast
 import com.gpic.android.ui.screens.home.CountChip
 import com.gpic.android.ui.screens.home.FileThumb
+import com.gpic.android.ui.screens.home.GpicGradientProgressBar
 import com.gpic.android.ui.screens.home.ListFilter
 import com.gpic.android.ui.screens.home.ListFilterRow
 import com.gpic.android.ui.screens.home.formatDate
+import com.gpic.android.ui.theme.GpicBrandColors
+import com.gpic.android.ui.theme.tabular
 import com.gpic.android.util.formatSize
 
 /**
@@ -64,75 +68,97 @@ fun PinnedUploadStatusBar(
     val containerColor = when {
         active -> MaterialTheme.colorScheme.surfaceContainerHigh
         hasFailures -> MaterialTheme.colorScheme.errorContainer
-        else -> MaterialTheme.colorScheme.secondaryContainer
+        else -> GpicBrandColors.emeraldContainer()
     }
     val contentColor = when {
         active -> MaterialTheme.colorScheme.onSurface
         hasFailures -> MaterialTheme.colorScheme.onErrorContainer
-        else -> MaterialTheme.colorScheme.onSecondaryContainer
+        else -> GpicBrandColors.onEmeraldContainer()
     }
-    val actionColors = if (hasFailures) {
-        ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer)
-    } else {
-        ButtonDefaults.textButtonColors()
+    val actionColors = when {
+        hasFailures -> ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer)
+        !active -> ButtonDefaults.textButtonColors(contentColor = GpicBrandColors.onEmeraldContainer())
+        else -> ButtonDefaults.textButtonColors()
     }
 
     Surface(
         color = containerColor,
         contentColor = contentColor,
-        tonalElevation = 4.dp,
+        tonalElevation = 2.dp,
         shadowElevation = 4.dp,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenSheet)) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            HorizontalDivider(color = GpicBrandColors.hairlineBorder())
             if (active) {
-                Row(
+                val indeterminate = state.phase == UploadRunPhase.PREPARING || state.totalBytes <= 0L
+                val telemetry = remember(state.phase, state.bytesPerSec, state.etaSeconds, state.doneCount, state.totalFiles, state.failed) {
+                    buildTelemetryLine(state)
+                }
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    if (state.phase == UploadRunPhase.PREPARING || state.phase == UploadRunPhase.CANCELLING) {
-                        CircularProgressIndicator(
-                            modifier = Modifier
-                                .size(16.dp)
-                                .semantics { contentDescription = state.barSummary() },
-                            strokeWidth = 2.dp,
-                        )
-                    } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (state.phase == UploadRunPhase.PREPARING || state.phase == UploadRunPhase.CANCELLING) {
+                            CircularProgressIndicator(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .semantics { contentDescription = state.barSummary() },
+                                strokeWidth = 2.dp,
+                                color = GpicBrandColors.SapphireLight,
+                            )
+                        } else {
+                            Icon(
+                                Icons.Default.CloudUpload,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = heroHeading(state),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (telemetry.isNotEmpty()) {
+                                Text(
+                                    text = telemetry,
+                                    style = MaterialTheme.typography.labelSmall.tabular(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (!indeterminate) {
+                            Text(
+                                text = "${state.percent}%",
+                                style = MaterialTheme.typography.titleSmall.tabular(),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
                         Icon(
-                            Icons.Default.CloudUpload,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.primary,
+                            Icons.Default.KeyboardArrowUp,
+                            contentDescription = "Expand upload progress",
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Text(
-                        text = state.barSummary(),
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Icon(
-                        Icons.Default.KeyboardArrowUp,
-                        contentDescription = "Expand upload progress",
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                if (state.phase == UploadRunPhase.PREPARING || state.totalBytes <= 0L) {
-                    LinearProgressIndicator(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .semantics { contentDescription = state.barSummary() },
-                    )
-                } else {
-                    LinearProgressIndicator(
-                        progress = { state.fraction },
-                        modifier = Modifier.fillMaxWidth().height(3.dp),
+                    GpicGradientProgressBar(
+                        progress = if (indeterminate) null else state.fraction,
+                        height = 4.dp,
+                        contentDescription = state.barSummary(),
                     )
                 }
             } else {
@@ -148,11 +174,13 @@ fun PinnedUploadStatusBar(
                         if (hasFailures) Icons.Default.Error else Icons.Default.CheckCircle,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
+                        tint = if (hasFailures) MaterialTheme.colorScheme.error else GpicBrandColors.emeraldAccent(),
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
                         text = state.barSummary(),
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelLarge.tabular(),
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -188,6 +216,216 @@ fun PinnedUploadStatusBar(
             }
         }
     }
+}
+
+/**
+ * Telemetry-first pinned upload hero card displayed at the top of the Library tab during active
+ * or recent uploads. Surfaces live percentage, sapphire-to-emerald gradient progress, speed + ETA
+ * in tabular numerals, and crisp inline status filter pills (`All`, `Not done`, `Failed`).
+ */
+@Composable
+internal fun UploadTelemetryHeroCard(
+    state: UploadUiState,
+    listFilter: ListFilter,
+    filterCounts: Map<ListFilter, Int>,
+    canRetry: Boolean,
+    onSelectFilter: (ListFilter) -> Unit,
+    onOpenSheet: () -> Unit,
+    onRetry: () -> Unit,
+    onFixAccount: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (!state.showBar) return
+
+    val active = state.phase.isActive
+    val hasFailures = usesErrorContrast(state.phase, state.failed)
+    val (displayPercent, displayFraction) = computeDisplayProgress(state)
+    val indeterminate = state.phase == UploadRunPhase.PREPARING || (active && state.totalBytes <= 0L)
+
+    val containerColor = when {
+        active -> MaterialTheme.colorScheme.surfaceContainerHigh
+        hasFailures -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val borderColor = when {
+        hasFailures -> MaterialTheme.colorScheme.error.copy(alpha = 0.4f)
+        !active -> GpicBrandColors.emeraldAccent().copy(alpha = 0.45f)
+        else -> GpicBrandColors.hairlineBorder()
+    }
+    val telemetry = remember(state.phase, state.bytesPerSec, state.etaSeconds, state.processedBytes, state.totalBytes, state.doneCount, state.totalFiles, state.failed, state.uploaded, state.alreadyThere, state.skipped) {
+        buildTelemetryLine(state)
+    }
+
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        border = BorderStroke(1.dp, borderColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenSheet),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    when {
+                        state.phase == UploadRunPhase.PREPARING || state.phase == UploadRunPhase.CANCELLING -> {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = GpicBrandColors.SapphireLight,
+                            )
+                        }
+                        hasFailures -> {
+                            Icon(
+                                Icons.Default.Error,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        !active -> {
+                            Icon(
+                                Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = GpicBrandColors.emeraldAccent(),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    Text(
+                        text = heroHeading(state),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = if (indeterminate) "…" else "$displayPercent%",
+                        style = MaterialTheme.typography.titleMedium.tabular(),
+                        fontWeight = FontWeight.Bold,
+                        color = when {
+                            hasFailures -> MaterialTheme.colorScheme.error
+                            !active -> GpicBrandColors.emeraldAccent()
+                            else -> MaterialTheme.colorScheme.onSurface
+                        },
+                    )
+                }
+
+                GpicGradientProgressBar(
+                    progress = if (indeterminate) null else displayFraction,
+                    height = 6.dp,
+                    isError = hasFailures,
+                    contentDescription = state.barSummary(),
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = telemetry,
+                        style = MaterialTheme.typography.bodySmall.tabular(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "${state.doneCount}/${state.totalFiles}",
+                        style = MaterialTheme.typography.labelMedium.tabular(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                ListFilterRow(
+                    selected = listFilter,
+                    counts = filterCounts,
+                    onSelect = onSelectFilter,
+                    modifier = Modifier.weight(1f),
+                )
+                if (!active) {
+                    val secondaryAction = pinnedBarActionText(state.retryableCount, canRetry)
+                    if (secondaryAction != null) {
+                        TextButton(
+                            onClick = if (canRetry) onRetry else onFixAccount,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        ) {
+                            Text(secondaryAction)
+                        }
+                    }
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "Dismiss upload summary",
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun heroHeading(state: UploadUiState): String = when (state.phase) {
+    UploadRunPhase.UPLOADING -> "Uploading to Google Photos"
+    else -> phaseHeading(state)
+}
+
+private fun buildTelemetryLine(state: UploadUiState): String = when (state.phase) {
+    UploadRunPhase.IDLE -> ""
+    UploadRunPhase.PREPARING -> state.notice ?: "Preparing ${state.totalFiles} files…"
+    UploadRunPhase.UPLOADING -> buildList {
+        if (state.bytesPerSec > 0L) {
+            add("${formatSize(state.bytesPerSec)}/s")
+            state.etaSeconds?.takeIf { it > 0L }?.let { add("ETA ${formatEtaHero(it)}") }
+        } else if (state.totalBytes > 0L) {
+            add("${formatSize(state.processedBytes)} of ${formatSize(state.totalBytes)}")
+        } else {
+            add("${state.doneCount} of ${state.totalFiles} files")
+        }
+        if (state.failed > 0) add("${state.failed} failed")
+    }.joinToString(" · ")
+    UploadRunPhase.CANCELLING -> "Stopping active transfers…"
+    UploadRunPhase.COMPLETE, UploadRunPhase.COMPLETE_WITH_ERRORS -> state.completionSummary()
+}
+
+private fun formatEtaHero(seconds: Long): String {
+    if (seconds <= 0L) return ""
+    if (seconds < 60L) return "${seconds}s"
+    val totalMin = seconds / 60L
+    if (totalMin < 60L) {
+        val remSec = seconds % 60L
+        return if (remSec == 0L) "${totalMin}m" else "${totalMin}m ${remSec}s"
+    }
+    val hours = totalMin / 60L
+    val mins = totalMin % 60L
+    return if (mins == 0L) "${hours}h" else "${hours}h ${mins}m"
 }
 
 @Composable
@@ -409,60 +647,73 @@ fun UploadProgressSheet(
 @Composable
 internal fun OverallProgressHeader(state: UploadUiState, modifier: Modifier = Modifier) {
     val (displayPercent, displayFraction) = computeDisplayProgress(state)
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+    val indeterminate = state.phase == UploadRunPhase.PREPARING || (state.phase.isActive && state.totalBytes <= 0L)
+    val hasFailures = usesErrorContrast(state.phase, state.failed)
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        border = BorderStroke(1.dp, GpicBrandColors.hairlineBorder()),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = "${state.doneCount} of ${state.totalFiles} files",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = "$displayPercent%",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-        if (state.phase == UploadRunPhase.PREPARING || (state.phase.isActive && state.totalBytes <= 0L)) {
-            LinearProgressIndicator(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics { contentDescription = phaseHeading(state) },
-            )
-        } else {
-            LinearProgressIndicator(
-                progress = { displayFraction },
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "${formatSize(state.processedBytes)} of ${formatSize(state.totalBytes)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            if (state.phase == UploadRunPhase.UPLOADING && state.bytesPerSec > 0L) {
-                val eta = state.etaSeconds?.takeIf { it > 0L }?.let { " · ${formatEtaShort(it)}" } ?: ""
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    text = "${formatSize(state.bytesPerSec)}/s$eta",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Medium,
+                    text = "${state.doneCount} of ${state.totalFiles} files",
+                    style = MaterialTheme.typography.titleMedium.tabular(),
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "$displayPercent%",
+                    style = MaterialTheme.typography.titleMedium.tabular(),
+                    fontWeight = FontWeight.Bold,
+                    color = when {
+                        hasFailures -> MaterialTheme.colorScheme.error
+                        !state.phase.isActive -> GpicBrandColors.emeraldAccent()
+                        else -> MaterialTheme.colorScheme.onSurface
+                    },
                 )
             }
-        }
-        state.notice?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            GpicGradientProgressBar(
+                progress = if (indeterminate) null else displayFraction,
+                height = 6.dp,
+                isError = hasFailures,
+                contentDescription = phaseHeading(state),
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "${formatSize(state.processedBytes)} of ${formatSize(state.totalBytes)}",
+                    style = MaterialTheme.typography.bodySmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                if (state.phase == UploadRunPhase.UPLOADING && state.bytesPerSec > 0L) {
+                    val eta = state.etaSeconds?.takeIf { it > 0L }?.let { " · ETA ${formatEtaHero(it)}" } ?: ""
+                    Text(
+                        text = "${formatSize(state.bytesPerSec)}/s$eta",
+                        style = MaterialTheme.typography.bodySmall.tabular(),
+                        color = GpicBrandColors.emeraldAccent(),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            state.notice?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -720,7 +971,12 @@ internal fun UploadSheetFileRow(
     onFetchCameraThumb: (suspend () -> ByteArray?)?,
 ) {
     val context = LocalContext.current
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, GpicBrandColors.hairlineBorder()),
+    ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 FileThumb(file = item.file, onFetchCameraThumb = onFetchCameraThumb)
@@ -729,6 +985,7 @@ internal fun UploadSheetFileRow(
                     Text(
                         text = item.file.displayName,
                         style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -739,7 +996,7 @@ internal fun UploadSheetFileRow(
                             item.file.takenMs.takeIf { it > 0 }?.let { "taken ${formatDate(it)}" },
                             item.detailLine,
                         ).joinToString(" • "),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.tabular(),
                         color = if (item.status == UploadStatus.ERROR) MaterialTheme.colorScheme.error
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
@@ -748,7 +1005,12 @@ internal fun UploadSheetFileRow(
                 }
                 Spacer(Modifier.width(6.dp))
                 if (item.isActive) {
-                    Text("${item.percentage.toInt()}%", style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        "${item.percentage.toInt()}%",
+                        style = MaterialTheme.typography.labelMedium.tabular(),
+                        fontWeight = FontWeight.SemiBold,
+                        color = GpicBrandColors.emeraldAccent(),
+                    )
                 } else {
                     Icon(
                         when (item.status) {
@@ -761,8 +1023,7 @@ internal fun UploadSheetFileRow(
                         contentDescription = item.statusLabel,
                         modifier = Modifier.size(18.dp),
                         tint = when (item.status) {
-                            UploadStatus.COMPLETED -> MaterialTheme.colorScheme.primary
-                            UploadStatus.SKIPPED -> MaterialTheme.colorScheme.secondary
+                            UploadStatus.COMPLETED, UploadStatus.SKIPPED -> GpicBrandColors.emeraldAccent()
                             UploadStatus.ERROR -> MaterialTheme.colorScheme.error
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                         },
@@ -792,9 +1053,9 @@ internal fun UploadSheetFileRow(
             }
             if (item.isActive) {
                 Spacer(Modifier.height(6.dp))
-                LinearProgressIndicator(
-                    progress = { (item.percentage / 100f).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth(),
+                GpicGradientProgressBar(
+                    progress = (item.percentage / 100f).coerceIn(0f, 1f),
+                    height = 4.dp,
                 )
             }
         }

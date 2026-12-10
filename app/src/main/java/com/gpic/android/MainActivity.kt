@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
                 val inShell = currentDestination == null ||
                     currentDestination.hierarchy.any { it.route == AppRoutes.SHELL }
                 val inLibrarySelection = selection.isNotEmpty() && currentDestination?.route == AppRoutes.LIBRARY
+                val inLibraryHero = !inLibrarySelection && currentDestination?.route == AppRoutes.LIBRARY
                 var showProgressSheet by rememberSaveable { mutableStateOf(false) }
 
                 // Refresh auth whenever navigation changes (e.g. returning from Auth).
@@ -130,15 +131,17 @@ class MainActivity : ComponentActivity() {
                     bottomBar = {
                         if (inShell) {
                             Column {
-                                PinnedUploadStatusBar(
-                                    state = uploadUiState,
-                                    canRetry = homeState.hasAuth && homeState.authProblem == null,
-                                    onOpenSheet = { showProgressSheet = true },
-                                    onRetry = { homeVm.retryFailed() },
-                                    onFixAccount = { nav.navigate(AppRoutes.AUTH) { launchSingleTop = true } },
-                                    onDismiss = { homeVm.dismissUploadBar() },
-                                    modifier = if (inLibrarySelection) Modifier.navigationBarsPadding() else Modifier,
-                                )
+                                if (!inLibraryHero) {
+                                    PinnedUploadStatusBar(
+                                        state = uploadUiState,
+                                        canRetry = homeState.hasAuth && homeState.authProblem == null,
+                                        onOpenSheet = { showProgressSheet = true },
+                                        onRetry = { homeVm.retryFailed() },
+                                        onFixAccount = { nav.navigate(AppRoutes.AUTH) { launchSingleTop = true } },
+                                        onDismiss = { homeVm.dismissUploadBar() },
+                                        modifier = if (inLibrarySelection) Modifier.navigationBarsPadding() else Modifier,
+                                    )
+                                }
                                 if (!inLibrarySelection) {
                                     AppBottomBar(
                                         currentDestination = currentDestination,
@@ -170,6 +173,7 @@ class MainActivity : ComponentActivity() {
                                     onNavigateEditor = { nav.navigate(AppRoutes.EDITOR) { launchSingleTop = true } },
                                     onOpenCamera = { navigateToTab(nav, AppRoutes.CAMERA) },
                                     onOpenViewer = { index -> nav.navigate(AppRoutes.viewer(index, AppRoutes.VIEWER_SOURCE_LIBRARY)) { launchSingleTop = true } },
+                                    onOpenUploadSheet = { showProgressSheet = true },
                                     albumSuggestions = albumState.suggestions.size,
                                     contentWindowInsets = shellTabInsets,
                                 )

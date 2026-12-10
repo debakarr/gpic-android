@@ -11,14 +11,17 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -26,16 +29,23 @@ import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import coil.compose.SubcomposeAsyncImage
@@ -48,6 +58,8 @@ import com.gpic.android.data.progress.UploadStatus
 import com.gpic.android.data.thumb.ThumbRequest
 import com.gpic.android.data.thumb.isRawOrUnsupported
 import com.gpic.android.data.thumb.isVideoName
+import com.gpic.android.ui.theme.GpicBrandColors
+import com.gpic.android.ui.theme.tabular
 import com.gpic.android.util.formatSize
 
 internal fun mediaPermissions(): Array<String> = when {
@@ -90,10 +102,126 @@ internal fun rememberStartUpload(onStart: () -> Unit): () -> Unit {
     }
 }
 
+/**
+ * Sleek sapphire-to-emerald gradient linear progress indicator used across the pinned upload bar,
+ * hero telemetry card, progress sheet, and camera transfer queue. Pass `progress = null` for
+ * indeterminate states (preparing / unknown total bytes).
+ */
+@Composable
+internal fun GpicGradientProgressBar(
+    progress: Float?,
+    modifier: Modifier = Modifier,
+    height: Dp = 6.dp,
+    isError: Boolean = false,
+    contentDescription: String? = null,
+) {
+    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+    val semanticsModifier = if (contentDescription != null) {
+        modifier.semantics { this.contentDescription = contentDescription }
+    } else {
+        modifier
+    }
+    if (progress == null) {
+        LinearProgressIndicator(
+            modifier = semanticsModifier.fillMaxWidth().height(height).clip(CircleShape),
+            color = if (isError) MaterialTheme.colorScheme.error else GpicBrandColors.SapphireLight,
+            trackColor = trackColor,
+            strokeCap = StrokeCap.Round,
+        )
+    } else {
+        val animated by animateFloatAsState(
+            targetValue = progress.coerceIn(0f, 1f),
+            label = "gpicProgress",
+        )
+        Box(
+            modifier = semanticsModifier
+                .fillMaxWidth()
+                .height(height)
+                .clip(CircleShape)
+                .background(trackColor),
+        ) {
+            if (animated > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(animated)
+                        .clip(CircleShape)
+                        .background(
+                            if (isError) SolidColor(MaterialTheme.colorScheme.error)
+                            else GpicBrandColors.ProgressGradient,
+                        ),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Expressive brand-accented Extended Upload FAB showing the action label and a crisp pill badge
+ * for the queued item count. Uses error styling for destructive cleanup actions.
+ */
+@Composable
+internal fun GpicUploadFab(
+    label: String,
+    count: Int,
+    sizeLabel: String? = null,
+    icon: ImageVector = Icons.Default.CloudUpload,
+    destructive: Boolean = false,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val brush = if (destructive) SolidColor(MaterialTheme.colorScheme.error) else GpicBrandColors.BrandCtaGradient
+    val desc = buildString {
+        append("$label $count")
+        if (!sizeLabel.isNullOrBlank()) append(", $sizeLabel")
+    }
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        color = Color.Transparent,
+        shadowElevation = 6.dp,
+        modifier = modifier.semantics { contentDescription = desc },
+    ) {
+        Row(
+            modifier = Modifier
+                .background(brush)
+                .defaultMinSize(minHeight = 56.dp)
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+                maxLines = 1,
+            )
+            Surface(
+                shape = CircleShape,
+                color = Color.White.copy(alpha = 0.22f),
+                contentColor = Color.White,
+            ) {
+                Text(
+                    text = "$count",
+                    style = MaterialTheme.typography.labelMedium.tabular(),
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 internal fun ScrollToTopFab(visible: Boolean, onClick: () -> Unit) {
     AnimatedVisibility(visible = visible, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
-        SmallFloatingActionButton(onClick = onClick) {
+        SmallFloatingActionButton(
+            onClick = onClick,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
             Icon(Icons.Default.KeyboardArrowUp, "Go to top")
         }
     }
@@ -108,14 +236,24 @@ internal fun FolderList(
     onRemove: (Uri) -> Unit,
 ) {
     if (folders.isEmpty()) return
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+    Card(
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        border = BorderStroke(1.dp, GpicBrandColors.hairlineBorder()),
+    ) {
         Column(Modifier.padding(vertical = 4.dp)) {
             folders.forEach { f ->
                 Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Folder, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(8.dp))
                     Text(f.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    counts[f.label]?.let { Text(plural(it, "file"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    counts[f.label]?.let {
+                        Text(
+                            plural(it, "file"),
+                            style = MaterialTheme.typography.labelMedium.tabular(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     IconButton(onClick = { onRemove(f.uri) }, enabled = enabled) { Icon(Icons.Default.Close, "Remove ${f.label}", Modifier.size(18.dp)) }
                 }
             }
@@ -144,12 +282,35 @@ internal fun ListFilterRow(
     Row(
         modifier = modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         ListFilter.entries.forEach { f ->
+            val isSelected = selected == f
+            val count = counts[f] ?: 0
+            val isFailedPill = f == ListFilter.FAILED && count > 0
             FilterChip(
-                selected = selected == f,
+                selected = isSelected,
                 onClick = { onSelect(f) },
-                label = { Text("${f.label} ${counts[f] ?: 0}") },
+                shape = CircleShape,
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    labelColor = if (isFailedPill) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    selectedContainerColor = if (isFailedPill) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
+                    selectedLabelColor = if (isFailedPill) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = isSelected,
+                    borderColor = GpicBrandColors.hairlineBorder(),
+                    selectedBorderColor = if (isFailedPill) MaterialTheme.colorScheme.error.copy(alpha = 0.4f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+                ),
+                label = {
+                    Text(
+                        text = if (count > 0 || f == ListFilter.ALL) "${f.label} $count" else f.label,
+                        style = MaterialTheme.typography.labelMedium.tabular(),
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    )
+                },
             )
         }
     }
@@ -167,6 +328,15 @@ internal fun TypeFilterRow(
 ) {
     val counts = remember(files) { files.groupingBy { it.kind }.eachCount() }
     val allSelected = typeFilter.size == MediaKind.entries.size
+    val chipShape = RoundedCornerShape(12.dp)
+    val chipColors = FilterChipDefaults.filterChipColors(
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    )
     Row(
         modifier = modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -177,28 +347,55 @@ internal fun TypeFilterRow(
                 selected = allSelected,
                 onClick = onSelectAll,
                 enabled = enabled,
-                label = { Text(if (files.isEmpty()) "All" else "All ${files.size}") },
+                shape = chipShape,
+                colors = chipColors,
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = enabled,
+                    selected = allSelected,
+                    borderColor = GpicBrandColors.hairlineBorder(),
+                    selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                ),
+                label = {
+                    Text(
+                        text = if (files.isEmpty()) "All" else "All ${files.size}",
+                        style = MaterialTheme.typography.labelMedium.tabular(),
+                        fontWeight = if (allSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    )
+                },
                 leadingIcon = if (allSelected) {
-                    { Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }
+                    { Icon(Icons.Default.Check, null, Modifier.size(16.dp)) }
                 } else null,
             )
         }
         MediaKind.entries.forEach { kind ->
             val on = kind in typeFilter
             val count = counts[kind] ?: 0
+            val kindIcon = when (kind) {
+                MediaKind.PHOTO -> Icons.Default.Image
+                MediaKind.RAW -> Icons.Default.RawOn
+                MediaKind.VIDEO -> Icons.Default.Videocam
+            }
             FilterChip(
                 selected = on,
                 onClick = { onToggle(kind) },
                 // The VM ignores switching off the last type (it would select nothing); keep it looking on.
                 enabled = enabled,
-                label = { Text(if (files.isEmpty()) kind.label else "${kind.label} $count") },
-                leadingIcon = {
-                    Icon(
-                        if (on) Icons.Default.Check
-                        else when (kind) { MediaKind.PHOTO -> Icons.Default.Image; MediaKind.RAW -> Icons.Default.RawOn; MediaKind.VIDEO -> Icons.Default.Videocam },
-                        null, Modifier.size(18.dp),
+                shape = chipShape,
+                colors = chipColors,
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = enabled,
+                    selected = on,
+                    borderColor = GpicBrandColors.hairlineBorder(),
+                    selectedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                ),
+                label = {
+                    Text(
+                        text = if (files.isEmpty()) kind.label else "${kind.label} $count",
+                        style = MaterialTheme.typography.labelMedium.tabular(),
+                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
                     )
                 },
+                leadingIcon = { Icon(kindIcon, null, Modifier.size(16.dp)) },
             )
         }
     }
@@ -225,14 +422,19 @@ internal fun FileRow(
         UploadStatus.UPLOADING, UploadStatus.RESUMING, UploadStatus.COMMITTING,
         UploadStatus.DOWNLOADING,
     )
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, GpicBrandColors.hairlineBorder()),
+    ) {
         // Compact rows: a long batch should fit ~12 per screen, not 8.
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 FileThumb(file = file, onFetchCameraThumb = onFetchCameraThumb)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(file.displayName, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(file.displayName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     SelectionContainer {
                         Text(
                             listOfNotNull(
@@ -240,7 +442,7 @@ internal fun FileRow(
                                 file.takenMs.takeIf { it > 0 }?.let { "taken ${formatDate(it)}" },
                                 prog?.detailLine ?: "Queued",
                             ).joinToString(" • "),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.tabular(),
                             color = if (prog?.status == UploadStatus.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -259,16 +461,21 @@ internal fun FileRow(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                         tint = when (prog.status) {
-                            UploadStatus.COMPLETED -> MaterialTheme.colorScheme.primary
-                            UploadStatus.SKIPPED -> MaterialTheme.colorScheme.secondary
+                            UploadStatus.COMPLETED, UploadStatus.SKIPPED -> GpicBrandColors.emeraldAccent()
                             UploadStatus.ERROR -> MaterialTheme.colorScheme.error
+                            UploadStatus.UPLOADING, UploadStatus.RESUMING, UploadStatus.DOWNLOADING -> MaterialTheme.colorScheme.primary
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                         },
                     )
                 }
                 if (active) {
                     Spacer(Modifier.width(4.dp))
-                    Text("${prog.percentage.toInt()}%", style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        "${prog.percentage.toInt()}%",
+                        style = MaterialTheme.typography.labelMedium.tabular(),
+                        fontWeight = FontWeight.SemiBold,
+                        color = GpicBrandColors.emeraldAccent(),
+                    )
                 }
                 if (prog != null && prog.status == UploadStatus.ERROR) {
                     IconButton(onClick = {
@@ -282,7 +489,7 @@ internal fun FileRow(
             }
             if (active) {
                 Spacer(Modifier.height(8.dp))
-                LinearProgressIndicator(progress = { prog.percentage / 100f }, modifier = Modifier.fillMaxWidth())
+                GpicGradientProgressBar(progress = prog.percentage / 100f, height = 5.dp)
             }
         }
     }
@@ -292,18 +499,20 @@ internal fun FileRow(
 internal fun FileThumb(
     file: DjiFile,
     onFetchCameraThumb: (suspend () -> ByteArray?)?,
+    size: Dp = 44.dp,
+    cornerRadius: Dp = 8.dp,
 ) {
     val ctx = LocalContext.current
     val imageLoader = remember(ctx) { (ctx.applicationContext as? GpicApp)?.imageLoader }
-    val thumbPx = with(LocalDensity.current) { 44.dp.roundToPx() }
+    val thumbPx = with(LocalDensity.current) { size.roundToPx() }
     val thumbUri = file.thumbUri ?: file.file?.let { Uri.fromFile(it).toString() }
     val rawOrUnsupported = isRawOrUnsupported(file.displayName)
     val canLoad = imageLoader != null && !rawOrUnsupported && (thumbUri != null || file.cameraThumbPath != null)
 
     Box(
         modifier = Modifier
-            .size(44.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .size(size)
+            .clip(RoundedCornerShape(cornerRadius))
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {

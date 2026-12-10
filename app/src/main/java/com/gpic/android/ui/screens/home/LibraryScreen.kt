@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import coil.ImageLoader
@@ -81,8 +83,11 @@ import com.gpic.android.ui.components.RemoveAccountDialog
 import com.gpic.android.ui.components.StatusCard
 import com.gpic.android.ui.components.StatusCardState
 import com.gpic.android.ui.components.UploadConfirmSheet
+import com.gpic.android.ui.components.UploadTelemetryHeroCard
 import com.gpic.android.ui.components.UploadToSection
 import com.gpic.android.ui.components.performRemoveAccount
+import com.gpic.android.ui.theme.GpicBrandColors
+import com.gpic.android.ui.theme.tabular
 import com.gpic.android.util.formatSize
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -97,6 +102,7 @@ fun LibraryScreen(
     onNavigateEditor: () -> Unit = {},
     onOpenCamera: () -> Unit = {},
     onOpenViewer: (Int) -> Unit = {},
+    onOpenUploadSheet: () -> Unit = {},
     albumSuggestions: Int = 0,
     contentWindowInsets: WindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal),
 ) {
@@ -110,6 +116,34 @@ fun LibraryScreen(
         if (selection.isEmpty()) emptyList() else state.files.filter { it.key in selection }
     }
     val selectedBytes = remember(selectedFiles) { selectedFiles.sumOf { it.sizeBytes } }
+
+    var listFilter by rememberSaveable { mutableStateOf(ListFilter.ALL) }
+    LaunchedEffect(uploadUiState.showBar, state.source) {
+        if (!uploadUiState.showBar) listFilter = ListFilter.ALL
+    }
+    val statusFilterCounts = remember(state.files, state.progressMap) {
+        ListFilter.entries.associateWith { f ->
+            state.files.count { f.matches(state.progressMap[it.key]?.status) }
+        }
+    }
+    val flatIndexByKey = remember(groups) {
+        buildMap(visibleCount) {
+            var idx = 0
+            groups.forEach { group ->
+                group.items.forEach { file ->
+                    put(file.key, idx)
+                    idx++
+                }
+            }
+        }
+    }
+    val displayGroups = remember(groups, uploadUiState.showBar, listFilter, state.progressMap) {
+        if (!uploadUiState.showBar || listFilter == ListFilter.ALL) groups
+        else groups.mapNotNull { group ->
+            val matched = group.items.filter { listFilter.matches(state.progressMap[it.key]?.status) }
+            if (matched.isEmpty()) null else group.copy(items = matched)
+        }
+    }
 
     val ran = state.libraryRan && state.progressMap.isNotEmpty()
     val settledStatuses = remember { setOf(UploadStatus.COMPLETED, UploadStatus.SKIPPED, UploadStatus.REJECTED) }
@@ -254,7 +288,7 @@ fun LibraryScreen(
                 )
             } else {
                 TopAppBar(
-                    title = { Text("Library") },
+                    title = { Text("Library", fontWeight = FontWeight.SemiBold) },
                     actions = {
                         AccountChip(
                             hasAuth = state.hasAuth,
@@ -319,16 +353,22 @@ fun LibraryScreen(
                     if (ready && retryableFiles.isNotEmpty()) {
                         ExtendedFloatingActionButton(
                             onClick = { vm.retryFailed() },
+                            shape = RoundedCornerShape(16.dp),
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                             icon = { Icon(Icons.Default.Refresh, null) },
-                            text = { Text("Retry ${plural(retryableFiles.size, "file")}") },
+                            text = { Text("Retry ${plural(retryableFiles.size, "file")}", style = MaterialTheme.typography.labelLarge.tabular()) },
                         )
                     }
                     if (ready && unUploadedFiles.isNotEmpty()) {
                         val cleanup = state.source == Source.CLEANUP
-                        ExtendedFloatingActionButton(
+                        GpicUploadFab(
+                            label = if (cleanup) "Back up & delete" else "Upload",
+                            count = unUploadedFiles.size,
+                            sizeLabel = formatSize(unUploadedBytes),
+                            icon = if (cleanup) Icons.Default.CleaningServices else Icons.Default.CloudUpload,
+                            destructive = cleanup,
                             onClick = { if (cleanup) confirmCleanup = true else showUploadConfirm = true },
-                            icon = { Icon(if (cleanup) Icons.Default.CleaningServices else Icons.Default.CloudUpload, null) },
-                            text = { Text("${if (cleanup) "Back up & delete" else "Upload"} ${unUploadedFiles.size} · ${formatSize(unUploadedBytes)}") },
                         )
                     }
                 }
@@ -340,6 +380,20 @@ fun LibraryScreen(
                 state = state,
                 onClick = { showSourcesSheet = true },
             )
+            if (uploadUiState.showBar && !selecting) {
+                UploadTelemetryHeroCard(
+                    state = uploadUiState,
+                    listFilter = listFilter,
+                    filterCounts = statusFilterCounts,
+                    canRetry = state.hasAuth && state.authProblem == null,
+                    onSelectFilter = { listFilter = it },
+                    onOpenSheet = onOpenUploadSheet,
+                    onRetry = { vm.retryFailed() },
+                    onFixAccount = onNavigateAuth,
+                    onDismiss = { vm.dismissUploadBar() },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+            }
             TypeFilterRow(
                 files = state.djiFiles,
                 typeFilter = state.typeFilter,
@@ -347,7 +401,7 @@ fun LibraryScreen(
                 onToggle = vm::toggleType,
                 showAllChip = true,
                 onSelectAll = vm::selectAllTypes,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
             )
             val refreshing = state.isScanning || state.cleanup.progress != null
             var userRefreshing by remember { mutableStateOf(false) }
@@ -384,9 +438,10 @@ fun LibraryScreen(
                     ),
             ) {
                 when {
-                    groups.isNotEmpty() -> {
+                    displayGroups.isNotEmpty() -> {
                         LibraryMediaGrid(
-                            groups = groups,
+                            groups = displayGroups,
+                            flatIndexByKey = flatIndexByKey,
                             selection = selection,
                             selecting = selecting,
                             gridState = gridState,
@@ -396,6 +451,12 @@ fun LibraryScreen(
                             onLongPress = vm::startSelection,
                             onToggleSelect = vm::toggleSelection,
                             onToggleGroup = vm::toggleGroupSelection,
+                        )
+                    }
+                    groups.isNotEmpty() -> {
+                        StatusFilteredEmptyState(
+                            filter = listFilter,
+                            onShowAll = { listFilter = ListFilter.ALL },
                         )
                     }
                     refreshing -> {
@@ -759,6 +820,7 @@ fun LibraryScreen(
 @Composable
 private fun LibraryMediaGrid(
     groups: List<MediaGroup>,
+    flatIndexByKey: Map<String, Int>,
     selection: Set<String>,
     selecting: Boolean,
     gridState: LazyGridState,
@@ -770,17 +832,14 @@ private fun LibraryMediaGrid(
     onToggleGroup: (List<String>) -> Unit,
 ) {
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 108.dp),
+        columns = GridCells.Adaptive(minSize = 104.dp),
         state = gridState,
         modifier = Modifier.fillMaxSize(),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-        contentPadding = PaddingValues(bottom = 96.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 104.dp),
     ) {
-        var offset = 0
         groups.forEach { group ->
-            val groupStart = offset
-            offset += group.items.size
             val groupKeys = group.items.map { it.key }
             val allGroupSelected = selecting && groupKeys.isNotEmpty() && groupKeys.all { it in selection }
             item(
@@ -800,10 +859,10 @@ private fun LibraryMediaGrid(
                 items = group.items,
                 key = { _, file -> file.key },
                 contentType = { _, _ -> "media" },
-            ) { indexInGroup, file ->
+            ) { _, file ->
                 MediaGridCell(
                     file = file,
-                    flatIndex = groupStart + indexInGroup,
+                    flatIndex = flatIndexByKey[file.key] ?: 0,
                     selecting = selecting,
                     selected = file.key in selection,
                     imageLoader = imageLoader,
@@ -829,19 +888,19 @@ private fun DateSectionHeader(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (selecting) Modifier.clickable(onClick = onToggleGroup) else Modifier)
-            .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 6.dp),
+            .padding(top = 12.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.weight(1f),
         )
         Text(
-            text = "$count",
-            style = MaterialTheme.typography.labelMedium,
+            text = " · ${plural(count, "item")}",
+            style = MaterialTheme.typography.labelMedium.tabular(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
         )
         if (selecting) {
             Spacer(Modifier.width(8.dp))
@@ -849,7 +908,7 @@ private fun DateSectionHeader(
                 text = if (allSelected) "Deselect" else "Select",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.SemiBold,
             )
         }
     }
@@ -874,12 +933,19 @@ private fun MediaGridCell(
     val thumbUri = file.thumbUri ?: file.file?.let { Uri.fromFile(it).toString() }
     val rawOrUnsupported = isRawOrUnsupported(file.displayName)
     val canLoad = imageLoader != null && !rawOrUnsupported && (thumbUri != null || file.cameraThumbPath != null)
+    val tileShape = RoundedCornerShape(12.dp)
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(1f)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clip(tileShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(
+                width = if (selecting && selected) 2.dp else 0.5.dp,
+                color = if (selecting && selected) MaterialTheme.colorScheme.primary else GpicBrandColors.hairlineBorder(),
+                shape = tileShape,
+            )
             .semantics {
                 if (selecting) this.selected = selected
             }
@@ -939,8 +1005,7 @@ private fun MediaGridCell(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = if (selected) 0.35f else 0.14f))
-                    .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary) else Modifier),
+                    .background(Color.Black.copy(alpha = if (selected) 0.32f else 0.14f)),
             )
             Box(
                 modifier = Modifier
@@ -963,32 +1028,62 @@ private fun MediaGridCell(
             }
         }
 
-        prog?.let { p ->
-            CellUploadBadge(
-                prog = p,
-                modifier = Modifier.align(Alignment.TopEnd).padding(5.dp),
+        // Standardized frosted dark media badge: top-left normally, shifted to bottom-left during selection.
+        val mediaBadgeAlignment = if (selecting) Alignment.BottomStart else Alignment.TopStart
+        if (file.isVideo) {
+            val dur = remember(file.durationMs) { formatVideoDuration(file.durationMs) }
+            FrostedMediaBadge(
+                text = dur.ifEmpty { "VIDEO" },
+                showPlayIcon = dur.isNotEmpty(),
+                modifier = Modifier.align(mediaBadgeAlignment).padding(6.dp),
+            )
+        } else if (file.kind == MediaKind.RAW) {
+            val rawTag = remember(file.extension) {
+                file.extension.uppercase().ifEmpty { "RAW" }.take(4)
+            }
+            FrostedMediaBadge(
+                text = rawTag,
+                showPlayIcon = false,
+                modifier = Modifier.align(mediaBadgeAlignment).padding(6.dp),
             )
         }
 
-        if (file.isVideo) {
-            val dur = remember(file.durationMs) { formatVideoDuration(file.durationMs) }
-            Surface(
-                color = Color.Black.copy(alpha = 0.65f),
-                contentColor = Color.White,
-                shape = RoundedCornerShape(4.dp),
-                modifier = Modifier.align(Alignment.BottomEnd).padding(5.dp),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(12.dp))
-                    if (dur.isNotEmpty()) {
-                        Text(dur, style = MaterialTheme.typography.labelSmall)
-                    }
-                }
+        prog?.let { p ->
+            CellUploadBadge(
+                prog = p,
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun FrostedMediaBadge(
+    text: String,
+    showPlayIcon: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = GpicBrandColors.BadgeBackdrop,
+        contentColor = Color.White,
+        shape = RoundedCornerShape(6.dp),
+        border = BorderStroke(0.5.dp, GpicBrandColors.BadgeBorder),
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            if (showPlayIcon) {
+                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(11.dp))
             }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall.tabular(),
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.3.sp,
+            )
         }
     }
 }
@@ -998,13 +1093,14 @@ private fun CellUploadBadge(prog: FileProgress, modifier: Modifier = Modifier) {
     when (prog.status) {
         UploadStatus.UPLOADING, UploadStatus.RESUMING, UploadStatus.DOWNLOADING -> {
             Surface(
-                color = Color.Black.copy(alpha = 0.72f),
+                color = GpicBrandColors.BadgeBackdrop,
                 contentColor = Color.White,
-                shape = RoundedCornerShape(10.dp),
+                shape = CircleShape,
+                border = BorderStroke(0.5.dp, GpicBrandColors.BadgeBorder),
                 modifier = modifier,
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -1012,19 +1108,24 @@ private fun CellUploadBadge(prog: FileProgress, modifier: Modifier = Modifier) {
                         progress = { (prog.percentage / 100f).coerceIn(0f, 1f) },
                         modifier = Modifier.size(11.dp),
                         strokeWidth = 1.8.dp,
-                        color = Color.White,
-                        trackColor = Color.White.copy(alpha = 0.28f),
+                        color = GpicBrandColors.SapphireLight,
+                        trackColor = Color.White.copy(alpha = 0.25f),
                     )
-                    Text("${prog.percentage.toInt()}%", style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        "${prog.percentage.toInt()}%",
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
         }
         UploadStatus.PENDING, UploadStatus.QUEUED -> {
             Surface(
-                color = Color.Black.copy(alpha = 0.65f),
+                color = GpicBrandColors.BadgeBackdrop,
                 contentColor = Color.White,
                 shape = CircleShape,
-                modifier = modifier.size(20.dp),
+                border = BorderStroke(0.75.dp, GpicBrandColors.BadgeBorder),
+                modifier = modifier.size(22.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.HourglassTop, contentDescription = "Queued", modifier = Modifier.size(12.dp))
@@ -1033,10 +1134,11 @@ private fun CellUploadBadge(prog: FileProgress, modifier: Modifier = Modifier) {
         }
         UploadStatus.PREPARING, UploadStatus.HASHING, UploadStatus.CHECKING, UploadStatus.COMMITTING -> {
             Surface(
-                color = Color.Black.copy(alpha = 0.65f),
+                color = GpicBrandColors.BadgeBackdrop,
                 contentColor = Color.White,
                 shape = CircleShape,
-                modifier = modifier.size(20.dp),
+                border = BorderStroke(0.75.dp, GpicBrandColors.BadgeBorder),
+                modifier = modifier.size(22.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(
@@ -1044,32 +1146,34 @@ private fun CellUploadBadge(prog: FileProgress, modifier: Modifier = Modifier) {
                             .size(12.dp)
                             .semantics { contentDescription = prog.statusLabel },
                         strokeWidth = 1.8.dp,
-                        color = Color.White,
+                        color = GpicBrandColors.SapphireLight,
                     )
                 }
             }
         }
         UploadStatus.COMPLETED -> {
             Surface(
-                color = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
+                color = GpicBrandColors.EmeraldBright,
+                contentColor = Color.White,
                 shape = CircleShape,
-                modifier = modifier.size(20.dp),
+                border = BorderStroke(1.25.dp, Color.White.copy(alpha = 0.9f)),
+                modifier = modifier.size(22.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.CloudDone, contentDescription = "Uploaded", modifier = Modifier.size(12.dp))
+                    Icon(Icons.Default.CloudDone, contentDescription = "Uploaded", modifier = Modifier.size(13.dp))
                 }
             }
         }
         UploadStatus.SKIPPED -> {
             Surface(
-                color = MaterialTheme.colorScheme.secondary,
-                contentColor = MaterialTheme.colorScheme.onSecondary,
+                color = GpicBrandColors.Emerald,
+                contentColor = Color.White,
                 shape = CircleShape,
-                modifier = modifier.size(20.dp),
+                border = BorderStroke(1.25.dp, Color.White.copy(alpha = 0.9f)),
+                modifier = modifier.size(22.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Verified, contentDescription = "Already backed up", modifier = Modifier.size(12.dp))
+                    Icon(Icons.Default.CloudDone, contentDescription = "Already backed up", modifier = Modifier.size(13.dp))
                 }
             }
         }
@@ -1078,19 +1182,21 @@ private fun CellUploadBadge(prog: FileProgress, modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.error,
                 contentColor = MaterialTheme.colorScheme.onError,
                 shape = CircleShape,
-                modifier = modifier.size(20.dp),
+                border = BorderStroke(1.25.dp, Color.White.copy(alpha = 0.9f)),
+                modifier = modifier.size(22.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Error, contentDescription = "Failed", modifier = Modifier.size(12.dp))
+                    Icon(Icons.Default.Error, contentDescription = "Failed", modifier = Modifier.size(13.dp))
                 }
             }
         }
         UploadStatus.REJECTED -> {
             Surface(
-                color = Color.Black.copy(alpha = 0.72f),
+                color = GpicBrandColors.BadgeBackdrop,
                 contentColor = Color.White,
                 shape = CircleShape,
-                modifier = modifier.size(20.dp),
+                border = BorderStroke(0.75.dp, GpicBrandColors.BadgeBorder),
+                modifier = modifier.size(22.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.Block, contentDescription = "Rejected", modifier = Modifier.size(12.dp))
@@ -1124,31 +1230,41 @@ private fun CompactSourceBar(state: HomeUiState, onClick: () -> Unit) {
         state.djiFolders.any { it.uri.authority == UriSource.MTP_AUTHORITY } -> Icons.Default.Usb
         else -> Icons.Default.Folder
     }
-    Row(
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, GpicBrandColors.hairlineBorder()),
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        if (state.files.isNotEmpty()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 44.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
             Text(
-                text = "${state.files.size} · ${formatSize(state.filesBytes)}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
+            if (state.files.isNotEmpty()) {
+                Text(
+                    text = "${state.files.size} · ${formatSize(state.filesBytes)}",
+                    style = MaterialTheme.typography.labelMedium.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(Icons.Default.ExpandMore, contentDescription = "Open Sources", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Icon(Icons.Default.ExpandMore, contentDescription = "Open Sources", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -1331,6 +1447,39 @@ private fun FilteredEmptyState(
 }
 
 @Composable
+private fun StatusFilteredEmptyState(
+    filter: ListFilter,
+    onShowAll: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            Icons.Default.CheckCircleOutline,
+            contentDescription = null,
+            modifier = Modifier.size(48.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
+        Text("No ${filter.label.lowercase()} items", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Switch back to All to see every item in this library.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(16.dp))
+        OutlinedButton(onClick = onShowAll) { Text("Show all") }
+    }
+}
+
+@Composable
 private fun SourcesSheetContent(
     state: HomeUiState,
     mediaAccess: Boolean,
@@ -1434,7 +1583,8 @@ private fun AccountChip(
                 AccountAvatar(
                     email = email,
                     isActive = true,
-                    size = 30.dp,
+                    size = 32.dp,
+                    showVerifiedDot = true,
                     modifier = Modifier.semantics { contentDescription = desc },
                 )
             }
