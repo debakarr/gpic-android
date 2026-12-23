@@ -179,7 +179,7 @@ For signed release APKs:
 
 ```bash
 make keystore          # creates git-ignored local signing key
-./gradlew versionApks  # outputs app/build/outputs/apk/versioned/GPic-2.1.0-*.apk
+./gradlew versionApks  # outputs app/build/outputs/apk/versioned/GPic-2.2.0-*.apk
 ```
 
 ### Capture the `photos.native` auth string
@@ -201,16 +201,16 @@ Prebuilt signed APKs for every ABI are attached to each [GitHub Release](https:/
 
 | APK | Architecture / Target |
 |-----|-----------------------|
-| `GPic-2.1.0-arm64-v8a.apk` | Modern 64-bit ARM phones (recommended for most devices) |
-| `GPic-2.1.0-armeabi-v7a.apk` | Older 32-bit ARM devices |
-| `GPic-2.1.0-x86_64.apk` | 64-bit x86 emulators & Chromebooks |
-| `GPic-2.1.0-x86.apk` | 32-bit x86 emulators |
-| `GPic-2.1.0-universal.apk` | All ABIs bundled in one APK |
+| `GPic-2.2.0-arm64-v8a.apk` | Modern 64-bit ARM phones (recommended for most devices) |
+| `GPic-2.2.0-armeabi-v7a.apk` | Older 32-bit ARM devices |
+| `GPic-2.2.0-x86_64.apk` | 64-bit x86 emulators & Chromebooks |
+| `GPic-2.2.0-x86.apk` | 32-bit x86 emulators |
+| `GPic-2.2.0-universal.apk` | All ABIs bundled in one APK |
 
 Install directly via `adb`:
 
 ```bash
-adb install -r GPic-2.1.0-arm64-v8a.apk
+adb install -r GPic-2.2.0-arm64-v8a.apk
 ```
 
 ## Security and privacy
