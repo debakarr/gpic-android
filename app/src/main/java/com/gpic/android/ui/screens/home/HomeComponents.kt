@@ -11,7 +11,9 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -19,6 +21,8 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -37,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -58,6 +63,8 @@ import com.gpic.android.data.progress.UploadStatus
 import com.gpic.android.data.thumb.ThumbRequest
 import com.gpic.android.data.thumb.isRawOrUnsupported
 import com.gpic.android.data.thumb.isVideoName
+import com.gpic.android.ui.components.RollingCounterText
+import com.gpic.android.ui.theme.GpicBentoColors
 import com.gpic.android.ui.theme.GpicBrandColors
 import com.gpic.android.ui.theme.tabular
 import com.gpic.android.util.formatSize
@@ -157,8 +164,9 @@ internal fun GpicGradientProgressBar(
 }
 
 /**
- * Expressive brand-accented Extended Upload FAB showing the action label and a crisp pill badge
- * for the queued item count. Uses error styling for destructive cleanup actions.
+ * Mintday-inspired tactile pill upload CTA: Deep Forest Charcoal (`#14241E`) in Light mode and
+ * Sage-Mint (`#CBE8A8`) in Dark mode, with spring press-scale feedback and rolling count pill.
+ * Uses error styling for destructive cleanup actions.
  */
 @Composable
 internal fun GpicUploadFab(
@@ -170,44 +178,68 @@ internal fun GpicUploadFab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val brush = if (destructive) SolidColor(MaterialTheme.colorScheme.error) else GpicBrandColors.BrandCtaGradient
+    val bento = GpicBentoColors.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.94f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "uploadFabScale",
+    )
+    val containerColor = if (destructive) MaterialTheme.colorScheme.error else bento.ctaContainer
+    val contentColor = if (destructive) MaterialTheme.colorScheme.onError else bento.ctaContent
+    val badgeColor = if (destructive) {
+        MaterialTheme.colorScheme.onError.copy(alpha = 0.22f)
+    } else {
+        bento.ctaBadgeContainer
+    }
     val desc = buildString {
         append("$label $count")
         if (!sizeLabel.isNullOrBlank()) append(", $sizeLabel")
     }
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
-        color = Color.Transparent,
+        interactionSource = interactionSource,
+        shape = CircleShape,
+        color = containerColor,
+        contentColor = contentColor,
         shadowElevation = 6.dp,
-        modifier = modifier.semantics { contentDescription = desc },
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .semantics { contentDescription = desc },
     ) {
         Row(
             modifier = Modifier
-                .background(brush)
                 .defaultMinSize(minHeight = 56.dp)
-                .padding(horizontal = 18.dp, vertical = 14.dp),
+                .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(20.dp))
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = Color.White,
+                color = contentColor,
                 maxLines = 1,
             )
             Surface(
                 shape = CircleShape,
-                color = Color.White.copy(alpha = 0.22f),
-                contentColor = Color.White,
+                color = badgeColor,
+                contentColor = contentColor,
             ) {
-                Text(
+                RollingCounterText(
                     text = "$count",
-                    style = MaterialTheme.typography.labelMedium.tabular(),
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    color = contentColor,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
                 )
             }
         }

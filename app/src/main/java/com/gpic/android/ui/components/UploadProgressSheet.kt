@@ -6,11 +6,14 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -20,12 +23,18 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.gpic.android.R
 import com.gpic.android.data.dji.DjiFile
 import com.gpic.android.data.progress.ErrorGroup
 import com.gpic.android.data.progress.TargetUploadSummary
@@ -43,6 +52,7 @@ import com.gpic.android.ui.screens.home.GpicGradientProgressBar
 import com.gpic.android.ui.screens.home.ListFilter
 import com.gpic.android.ui.screens.home.ListFilterRow
 import com.gpic.android.ui.screens.home.formatDate
+import com.gpic.android.ui.theme.GpicBentoColors
 import com.gpic.android.ui.theme.GpicBrandColors
 import com.gpic.android.ui.theme.tabular
 import com.gpic.android.util.formatSize
@@ -219,9 +229,10 @@ fun PinnedUploadStatusBar(
 }
 
 /**
- * Telemetry-first pinned upload hero card displayed at the top of the Library tab during active
- * or recent uploads. Surfaces live percentage, sapphire-to-emerald gradient progress, speed + ETA
- * in tabular numerals, and crisp inline status filter pills (`All`, `Not done`, `Failed`).
+ * Mintday-inspired Sage-Mint Pastel Bento upload hero card displayed at the top of the Library tab
+ * during active or recent uploads. Features the 2.5D vault spot illustration, flying transfer
+ * particles while uploading, rolling odometer counters for percentage/speed/ETA/counts, a
+ * 10-segment spring pill meter, and inline status filter pills.
  */
 @Composable
 internal fun UploadTelemetryHeroCard(
@@ -238,153 +249,223 @@ internal fun UploadTelemetryHeroCard(
 ) {
     if (!state.showBar) return
 
+    val bento = GpicBentoColors.current
     val active = state.phase.isActive
     val hasFailures = usesErrorContrast(state.phase, state.failed)
     val (displayPercent, displayFraction) = computeDisplayProgress(state)
     val indeterminate = state.phase == UploadRunPhase.PREPARING || (active && state.totalBytes <= 0L)
 
-    val containerColor = when {
-        active -> MaterialTheme.colorScheme.surfaceContainerHigh
-        hasFailures -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
-        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    val bgBrush = if (hasFailures) {
+        SolidColor(MaterialTheme.colorScheme.errorContainer)
+    } else {
+        bento.sageBrush
     }
-    val borderColor = when {
-        hasFailures -> MaterialTheme.colorScheme.error.copy(alpha = 0.4f)
-        !active -> GpicBrandColors.emeraldAccent().copy(alpha = 0.45f)
-        else -> GpicBrandColors.hairlineBorder()
+    val inkColor = if (hasFailures) MaterialTheme.colorScheme.onErrorContainer else bento.sageInk
+    val subtleInkColor = if (hasFailures) {
+        MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f)
+    } else {
+        bento.sageSubtleInk
     }
-    val telemetry = remember(state.phase, state.bytesPerSec, state.etaSeconds, state.processedBytes, state.totalBytes, state.doneCount, state.totalFiles, state.failed, state.uploaded, state.alreadyThere, state.skipped) {
+    val borderColor = if (hasFailures) {
+        MaterialTheme.colorScheme.error.copy(alpha = 0.38f)
+    } else {
+        bento.bentoBorder
+    }
+    val meterActiveColor = when {
+        hasFailures -> MaterialTheme.colorScheme.error
+        else -> bento.sageAccent
+    }
+    val meterTrackColor = if (hasFailures) {
+        MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.16f)
+    } else {
+        bento.sageMeterTrack
+    }
+    val telemetry = remember(
+        state.phase,
+        state.bytesPerSec,
+        state.etaSeconds,
+        state.processedBytes,
+        state.totalBytes,
+        state.doneCount,
+        state.totalFiles,
+        state.failed,
+        state.uploaded,
+        state.alreadyThere,
+        state.skipped,
+    ) {
         buildTelemetryLine(state)
     }
 
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         border = BorderStroke(1.dp, borderColor),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .background(bgBrush),
         ) {
+            if (active) {
+                FlyingTransferParticles(
+                    active = true,
+                    modifier = Modifier
+                        .matchParentSize()
+                        .padding(end = 12.dp),
+                )
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onOpenSheet),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenSheet),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    when {
-                        state.phase == UploadRunPhase.PREPARING || state.phase == UploadRunPhase.CANCELLING -> {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = GpicBrandColors.SapphireLight,
-                            )
-                        }
-                        hasFailures -> {
-                            Icon(
-                                Icons.Default.Error,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        !active -> {
-                            Icon(
-                                Icons.Default.CheckCircle,
-                                contentDescription = null,
-                                tint = GpicBrandColors.emeraldAccent(),
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                    Text(
-                        text = heroHeading(state),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = if (indeterminate) "…" else "$displayPercent%",
-                        style = MaterialTheme.typography.titleMedium.tabular(),
-                        fontWeight = FontWeight.Bold,
-                        color = when {
-                            hasFailures -> MaterialTheme.colorScheme.error
-                            !active -> GpicBrandColors.emeraldAccent()
-                            else -> MaterialTheme.colorScheme.onSurface
-                        },
-                    )
-                }
-
-                GpicGradientProgressBar(
-                    progress = if (indeterminate) null else displayFraction,
-                    height = 6.dp,
-                    isError = hasFailures,
-                    contentDescription = state.barSummary(),
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = telemetry,
-                        style = MaterialTheme.typography.bodySmall.tabular(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = "${state.doneCount}/${state.totalFiles}",
-                        style = MaterialTheme.typography.labelMedium.tabular(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                ListFilterRow(
-                    selected = listFilter,
-                    counts = filterCounts,
-                    onSelect = onSelectFilter,
-                    modifier = Modifier.weight(1f),
-                )
-                if (!active) {
-                    val secondaryAction = pinnedBarActionText(state.retryableCount, canRetry)
-                    if (secondaryAction != null) {
-                        TextButton(
-                            onClick = if (canRetry) onRetry else onFixAccount,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        ) {
-                            Text(secondaryAction)
-                        }
-                    }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.size(36.dp),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = "Dismiss upload summary",
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                when {
+                                    state.phase == UploadRunPhase.PREPARING || state.phase == UploadRunPhase.CANCELLING -> {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(14.dp),
+                                            strokeWidth = 2.dp,
+                                            color = inkColor,
+                                        )
+                                    }
+                                    hasFailures -> {
+                                        Icon(
+                                            Icons.Default.Error,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                    !active -> {
+                                        Icon(
+                                            Icons.Default.CheckCircle,
+                                            contentDescription = null,
+                                            tint = bento.sageAccent,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = heroHeading(state),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = subtleInkColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.Bottom,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                RollingCounterText(
+                                    text = if (indeterminate) "…" else "$displayPercent%",
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = inkColor,
+                                )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (hasFailures) {
+                                        MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.12f)
+                                    } else {
+                                        bento.sageChipSurface
+                                    },
+                                ) {
+                                    RollingCounterText(
+                                        text = "${state.doneCount}/${state.totalFiles}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = inkColor,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                                    )
+                                }
+                            }
+
+                            if (telemetry.isNotEmpty()) {
+                                RollingCounterText(
+                                    text = telemetry,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = subtleInkColor,
+                                )
+                            }
+                        }
+
+                        Image(
+                            painter = painterResource(id = R.drawable.spot_vault),
+                            contentDescription = "Google Photos vault",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(72.dp),
                         )
+                    }
+
+                    SegmentedPillMeter(
+                        progress = if (indeterminate) 0f else displayFraction,
+                        segments = 10,
+                        activeColor = meterActiveColor,
+                        trackColor = meterTrackColor,
+                        pillHeight = 12.dp,
+                        indeterminate = indeterminate,
+                        contentDescription = state.barSummary(),
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ListFilterRow(
+                        selected = listFilter,
+                        counts = filterCounts,
+                        onSelect = onSelectFilter,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (!active) {
+                        val secondaryAction = pinnedBarActionText(state.retryableCount, canRetry)
+                        if (secondaryAction != null) {
+                            TextButton(
+                                onClick = if (canRetry) onRetry else onFixAccount,
+                                colors = ButtonDefaults.textButtonColors(contentColor = inkColor),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            ) {
+                                Text(secondaryAction, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "Dismiss upload summary",
+                                modifier = Modifier.size(18.dp),
+                                tint = subtleInkColor,
+                            )
+                        }
                     }
                 }
             }

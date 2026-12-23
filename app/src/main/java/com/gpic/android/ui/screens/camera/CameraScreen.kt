@@ -14,6 +14,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -33,7 +34,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.gpic.android.R
 import com.gpic.android.camera.CameraState
 import com.gpic.android.camera.FoundCamera
 import com.gpic.android.data.dji.DjiFile
@@ -68,6 +72,7 @@ import com.gpic.android.ui.screens.home.formatVideoDuration
 import com.gpic.android.ui.screens.home.mediaPermissions
 import com.gpic.android.ui.screens.home.plural
 import com.gpic.android.ui.screens.home.rememberStartUpload
+import com.gpic.android.ui.theme.GpicBentoColors
 import com.gpic.android.ui.theme.GpicBrandColors
 import com.gpic.android.ui.theme.tabular
 import com.gpic.android.util.formatSize
@@ -523,6 +528,7 @@ private fun CameraHeroConnectionCard(
     onDisconnect: () -> Unit,
     onSelectStream: (Boolean) -> Unit,
 ) {
+    val bento = GpicBentoColors.current
     val busy = state.uploadRunning
     val cs = state.camera
     val cameraTitle = when (cs) {
@@ -538,8 +544,8 @@ private fun CameraHeroConnectionCard(
         cs is CameraState.AwaitingApproval -> "Approve on camera · WiFi"
         cs is CameraState.Failed -> "Connection failed"
         state.usbConnected -> "Connected · USB-C"
-        !state.cameraSupported -> "USB-C only (WiFi needs Android 10+)"
-        else -> "Ready · WiFi / USB-C"
+        !state.cameraSupported -> "USB-C only"
+        else -> "WiFi · USB-C"
     }
     val connected = cs is CameraState.Ready || state.usbConnected
     val emeraldAccent = GpicBrandColors.emeraldAccent()
@@ -547,13 +553,13 @@ private fun CameraHeroConnectionCard(
         cs is CameraState.Failed -> MaterialTheme.colorScheme.errorContainer
         cs is CameraState.Connecting || cs is CameraState.AwaitingApproval -> MaterialTheme.colorScheme.tertiaryContainer
         connected -> GpicBrandColors.emeraldContainer()
-        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+        else -> bento.peachChipSurface
     }
     val statusContent = when {
         cs is CameraState.Failed -> MaterialTheme.colorScheme.onErrorContainer
         cs is CameraState.Connecting || cs is CameraState.AwaitingApproval -> MaterialTheme.colorScheme.onTertiaryContainer
         connected -> GpicBrandColors.onEmeraldContainer()
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> bento.peachInk
     }
     val statusIcon = when {
         cs is CameraState.Failed -> Icons.Default.ErrorOutline
@@ -564,35 +570,23 @@ private fun CameraHeroConnectionCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        border = BorderStroke(1.dp, if (connected) emeraldAccent.copy(alpha = 0.4f) else GpicBrandColors.hairlineBorder()),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        border = BorderStroke(1.dp, if (connected) emeraldAccent.copy(alpha = 0.45f) else bento.bentoBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(bento.peachBrush)
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    border = BorderStroke(1.dp, GpicBrandColors.hairlineBorder()),
-                    modifier = Modifier.size(56.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            if (connected) Icons.Default.Videocam else Icons.Default.PhotoCamera,
-                            contentDescription = null,
-                            tint = if (connected) emeraldAccent else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(28.dp),
-                        )
-                    }
-                }
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -600,8 +594,9 @@ private fun CameraHeroConnectionCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = cameraTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = bento.peachInk,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
@@ -609,9 +604,10 @@ private fun CameraHeroConnectionCard(
                         if (cs is CameraState.Ready && !busy) {
                             TextButton(
                                 onClick = onDisconnect,
+                                colors = ButtonDefaults.textButtonColors(contentColor = bento.peachInk),
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                             ) {
-                                Text("Disconnect")
+                                Text("Disconnect", fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -621,9 +617,9 @@ private fun CameraHeroConnectionCard(
                         contentColor = statusContent,
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             Icon(statusIcon, contentDescription = null, modifier = Modifier.size(13.dp))
                             Text(
@@ -647,35 +643,49 @@ private fun CameraHeroConnectionCard(
                             CameraMetaPill(
                                 icon = Icons.Default.SdStorage,
                                 text = "${plural(state.cameraFiles.size, "file")} · ${formatSize(state.cameraFilesBytes)}$volSuffix",
+                                containerColor = bento.peachChipSurface,
+                                contentColor = bento.peachInk,
                             )
                         }
                         if (queuedCount > 0 && state.cameraFiles.isNotEmpty()) {
                             CameraMetaPill(
                                 icon = Icons.Default.CloudUpload,
                                 text = "$queuedCount queued",
+                                containerColor = bento.peachChipSurface,
+                                contentColor = bento.peachInk,
                             )
                         }
                         if (state.stagedCount > 0) {
                             CameraMetaPill(
                                 icon = Icons.Default.DownloadDone,
                                 text = "${state.stagedCount} staged · ${formatSize(state.stagedBytes)}",
+                                containerColor = bento.peachChipSurface,
+                                contentColor = bento.peachInk,
                             )
                         }
                         if (state.cameraFiles.isEmpty() && state.stagedCount == 0 && state.cameraSupported) {
                             CameraMetaPill(
                                 icon = Icons.Default.Bluetooth,
                                 text = "BLE pair · 5 GHz WiFi",
+                                containerColor = bento.peachChipSurface,
+                                contentColor = bento.peachInk,
                             )
                         }
                     }
                 }
+                Image(
+                    painter = painterResource(id = R.drawable.spot_camera),
+                    contentDescription = "DJI Action camera",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(84.dp),
+                )
             }
 
             if (!state.cameraSupported) {
                 Text(
                     text = "Connect your camera over USB-C and pick its DCIM folder below.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = bento.peachSubtleInk,
                 )
             } else {
                 when (cs) {
@@ -683,17 +693,21 @@ private fun CameraHeroConnectionCard(
                         Text(
                             text = "Turn the camera on (screen awake). GPic pairs via Bluetooth, joins the camera's WiFi, and lists its files.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = bento.peachSubtleInk,
                         )
                         Button(
                             onClick = onScan,
                             enabled = !busy,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = bento.ctaContainer,
+                                contentColor = bento.ctaContent,
+                            ),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Icon(Icons.AutoMirrored.Filled.BluetoothSearching, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Find camera")
+                            Text("Find camera", fontWeight = FontWeight.SemiBold)
                         }
                     }
                     is CameraState.Scanning -> {
@@ -849,13 +863,22 @@ private fun CameraHeroConnectionCard(
             }
 
             if (state.cameraSupported) {
-                HorizontalDivider(color = GpicBrandColors.hairlineBorder())
+                HorizontalDivider(color = bento.bentoBorder)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val segColors = SegmentedButtonDefaults.colors(
+                        activeContainerColor = bento.ctaContainer,
+                        activeContentColor = bento.ctaContent,
+                        activeBorderColor = bento.ctaContainer,
+                        inactiveContainerColor = bento.peachChipSurface,
+                        inactiveContentColor = bento.peachInk,
+                        inactiveBorderColor = bento.bentoBorder,
+                    )
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         SegmentedButton(
                             selected = !state.config.cameraStream,
                             onClick = { onSelectStream(false) },
                             enabled = !busy,
+                            colors = segColors,
                             shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                             icon = { Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp)) },
                             label = { Text("Download", fontWeight = if (!state.config.cameraStream) FontWeight.SemiBold else FontWeight.Medium) },
@@ -864,6 +887,7 @@ private fun CameraHeroConnectionCard(
                             selected = state.config.cameraStream,
                             onClick = { onSelectStream(true) },
                             enabled = !busy,
+                            colors = segColors,
                             shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
                             icon = { Icon(Icons.Default.Sensors, contentDescription = null, modifier = Modifier.size(16.dp)) },
                             label = { Text("Stream", fontWeight = if (state.config.cameraStream) FontWeight.SemiBold else FontWeight.Medium) },
@@ -876,7 +900,7 @@ private fun CameraHeroConnectionCard(
                             "Downloads to phone first — works on any phone without mobile data."
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = bento.peachSubtleInk,
                     )
                 }
             }
@@ -888,22 +912,24 @@ private fun CameraHeroConnectionCard(
 private fun CameraMetaPill(
     icon: ImageVector,
     text: String,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    contentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(0.75.dp, GpicBrandColors.hairlineBorder()),
+        color = containerColor,
+        border = BorderStroke(0.75.dp, GpicBentoColors.current.bentoBorder),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(icon, contentDescription = null, modifier = Modifier.size(12.dp), tint = contentColor)
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelSmall.tabular(),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
